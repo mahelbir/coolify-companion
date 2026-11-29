@@ -1,0 +1,141 @@
+{% macro attributes(values) -%}
+{% for name, value in values %} {{ name }}="{{ value }}"{% endfor %}
+{%- endmacro %}
+
+{% macro icon(name, class='size-4', attrs={}) -%}
+<svg class="{{ class }}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"{{ attributes(attrs) }}>{{ icons[name] | safe }}</svg>
+{%- endmacro %}
+
+{% macro pageHeader(title, description='') %}
+<div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <div class="min-w-0">
+    <h1 class="min-w-0 text-[24px]! leading-7! font-semibold! tracking-tight!">{{ title }}</h1>
+    {% if description %}
+    <p class="mt-1 text-[13px] text-neutral-500 dark:text-fg-dim">{{ description }}</p>
+    {% endif %}
+  </div>
+  {% if caller %}
+  <div class="flex flex-wrap items-center gap-2">{{ caller() }}</div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% set calloutStyles = {
+  warning: {
+    icon: 'alert-triangle',
+    shell: 'border-warning-700/25 bg-warning-700/[0.07] dark:border-warning-400/20 dark:bg-warning-400/[0.06]',
+    iconClass: 'text-warning-700 dark:text-warning-400',
+    titleClass: 'text-warning-900 dark:text-warning-400',
+    textClass: 'text-warning-900/75 dark:text-warning-400/70'
+  },
+  danger: {
+    icon: 'alert-circle',
+    shell: 'border-red-300/60 bg-red-50 dark:border-red-500/20 dark:bg-red-500/[0.07]',
+    iconClass: 'text-red-600 dark:text-red-400',
+    titleClass: 'text-red-800 dark:text-red-300',
+    textClass: 'text-red-700/80 dark:text-red-300/75'
+  },
+  info: {
+    icon: 'info-circle',
+    shell: 'border-coollabs/20 bg-coollabs/[0.055] dark:border-brand-light/15 dark:bg-brand/[0.06]',
+    iconClass: 'text-coollabs dark:text-brand-light',
+    titleClass: 'text-coollabs dark:text-brand-light',
+    textClass: 'text-neutral-600 dark:text-fg-dim'
+  },
+  success: {
+    icon: 'check-circle',
+    shell: 'border-emerald-300/60 bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/[0.07]',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    titleClass: 'text-emerald-800 dark:text-emerald-300',
+    textClass: 'text-emerald-700/80 dark:text-emerald-300/75'
+  }
+} %}
+
+{% macro callout(type='warning', title='Warning', class='') %}
+{% set style = calloutStyles[type] or calloutStyles.warning %}
+<div class="relative rounded-lg border px-3 py-2.5 {{ style.shell }} {{ class }}" role="{{ 'alert' if type == 'danger' else 'status' }}">
+  <div class="flex items-start gap-2.5">
+    {{ icon(style.icon, 'mt-0.5 size-4 shrink-0 ' + style.iconClass) }}
+    <div class="min-w-0 flex-1">
+      <div class="text-[12px] font-semibold {{ style.titleClass }}">{{ title }}</div>
+      <div class="mt-0.5 text-[12px] leading-5 {{ style.textClass }}">{{ caller() if caller }}</div>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% set statusDots = {
+  neutral: 'bg-neutral-400 dark:bg-neutral-500',
+  success: 'bg-emerald-500',
+  warning: 'bg-warning',
+  error: 'bg-red-500',
+  running: 'bg-coollabs dark:bg-brand-light animate-pulse'
+} %}
+
+{% macro statusBadge(type, label, title='') %}
+<span class="inline-flex max-w-full items-center gap-1.5 text-[12px] whitespace-nowrap text-neutral-700 dark:text-fg"{% if title %} title="{{ title }}"{% endif %}>
+  <span class="size-1.5 shrink-0 rounded-full {{ statusDots[type] or statusDots.neutral }}" aria-hidden="true"></span>
+  <span class="truncate">{{ label }}</span>
+</span>
+{% endmacro %}
+
+{% macro checkbox(id, name, isChecked=false, label='', isDisabled=false, attrs={}) %}
+<label for="{{ id }}" class="group inline-flex items-center gap-2.5 {{ 'cursor-not-allowed opacity-55' if isDisabled else 'cursor-pointer' }}">
+  <span class="relative flex size-[18px] shrink-0">
+    <input type="checkbox" id="{{ id }}" name="{{ name }}" value="true"{% if isChecked %} checked{% endif %}{% if isDisabled %} disabled{% endif %}{{ attributes(attrs) }}
+      class="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer appearance-none opacity-0 disabled:cursor-not-allowed">
+    <span class="pointer-events-none absolute inset-0 rounded-[5px] border border-neutral-300 bg-white shadow-[inset_0_1px_1px_rgb(0_0_0/0.04)] transition-[color,background-color,border-color,box-shadow] duration-150 ease-out group-hover:border-neutral-400 peer-checked:border-coollabs peer-checked:bg-coollabs peer-focus-visible:ring-2 peer-focus-visible:ring-coollabs/25 peer-focus-visible:ring-offset-2 peer-disabled:opacity-50 dark:border-white/[0.14] dark:bg-white/[0.045] dark:shadow-none dark:group-hover:border-white/[0.22] dark:peer-checked:border-brand dark:peer-checked:bg-brand dark:peer-focus-visible:ring-brand-light/30 dark:peer-focus-visible:ring-offset-base"></span>
+    <svg class="pointer-events-none absolute inset-0 m-auto size-3 scale-75 text-white opacity-0 transition-[opacity,transform] peer-checked:scale-100 peer-checked:opacity-100" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+      <path d="m2.25 6.15 2.35 2.3 5.15-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </span>
+  {% if label %}<span class="text-[12px] text-neutral-600 dark:text-fg-dim">{{ label }}</span>{% endif %}
+</label>
+{% endmacro %}
+
+{% macro field(id, label, helper='') %}
+<div class="flex w-full flex-col gap-1.5">
+  <label for="{{ id }}" class="text-[12px] font-medium text-neutral-700 dark:text-fg">{{ label }}</label>
+  {{ caller() }}
+  {% if helper %}<p class="text-[11px] text-neutral-500 dark:text-fg-faint">{{ helper }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro card(title='', description='', class='') %}
+<section class="rounded-xl border border-neutral-200 bg-white dark:border-white/[0.06] dark:bg-surface {{ class }}">
+  {% if title %}
+  <header class="border-b border-neutral-200 px-4 py-3 dark:border-white/[0.06]">
+    <h2 class="text-[14px]! leading-5! font-semibold! text-black dark:text-fg">{{ title }}</h2>
+    {% if description %}<p class="mt-0.5 text-[12px] text-neutral-500 dark:text-fg-dim">{{ description }}</p>{% endif %}
+  </header>
+  {% endif %}
+  <div class="p-4">{{ caller() if caller }}</div>
+</section>
+{% endmacro %}
+
+{% macro emptyState(title, description='', iconName='info-circle') %}
+<div class="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
+  <span class="flex size-10 items-center justify-center rounded-full bg-neutral-100 text-neutral-500 dark:bg-white/[0.05] dark:text-fg-dim">{{ icon(iconName, 'size-5') }}</span>
+  <p class="text-[13px] font-medium text-black dark:text-fg">{{ title }}</p>
+  {% if description %}<p class="max-w-sm text-[12px] text-neutral-500 dark:text-fg-dim">{{ description }}</p>{% endif %}
+  {% if caller %}<div class="mt-2">{{ caller() }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro confirmButton(label, title, message, attrs={}, confirmLabel='Confirm', buttonClass='button', isDanger=true) %}
+<div x-data="{ isOpen: false }" class="inline-flex" @keydown.escape.window="isOpen = false">
+  <button type="button" class="{{ buttonClass }}" @click="isOpen = true">{{ caller() if caller else label }}</button>
+  <div x-show="isOpen" x-cloak class="fixed inset-0 z-[100] flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/40 backdrop-blur-[2px]" @click="isOpen = false"></div>
+    <div x-show="isOpen" x-trap.inert.noscroll="isOpen" x-transition role="dialog" aria-modal="true"
+      class="relative w-full max-w-md rounded-xl border border-neutral-200 bg-white p-5 text-left shadow-xl dark:border-white/[0.08] dark:bg-raised">
+      <h3 class="text-[15px]! leading-5! font-semibold! text-black dark:text-fg">{{ title }}</h3>
+      <p class="mt-2 text-[13px] leading-5 text-neutral-600 dark:text-fg-dim">{{ message }}</p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button type="button" class="button" @click="isOpen = false">Cancel</button>
+        <button type="button" class="button {{ 'border-red-300! text-red-700! hover:bg-red-50! dark:border-red-500/30! dark:text-red-300! dark:hover:bg-red-500/10!' if isDanger else 'button-highlighted' }}"{{ attributes(attrs) }} @click="isOpen = false">{{ confirmLabel }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endmacro %}

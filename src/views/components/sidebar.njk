@@ -1,0 +1,40 @@
+{% from "components/ui.njk" import icon %}
+<nav class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3" aria-label="Main">
+  <ul role="list" class="flex flex-col gap-y-0.5">
+    {% for item in nav.main %}
+    <li>
+      <a href="{{ item.href }}" class="menu-item{% if item.isActive %} menu-item-active{% endif %}"{% if item.isActive %} aria-current="page"{% endif %}>
+        {{ icon(item.icon, 'menu-item-icon') }}
+        <span class="menu-item-label">{{ item.label }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  <ul role="list" class="mt-auto flex flex-col gap-y-0.5 border-t border-neutral-200 pt-2 dark:border-white/[0.06]">
+    {% if coolifyPublicUrl %}
+    <li>
+      <a href="{{ coolifyPublicUrl }}" target="_blank" rel="noopener" class="menu-item">
+        {{ icon('external-link', 'menu-item-icon') }}
+        <span class="menu-item-label">Open Coolify</span>
+      </a>
+    </li>
+    {% endif %}
+    <li>
+      <a href="{{ nav.settings.href }}" class="menu-item{% if nav.settings.isActive %} menu-item-active{% endif %}"{% if nav.settings.isActive %} aria-current="page"{% endif %}>
+        {{ icon(nav.settings.icon, 'menu-item-icon') }}
+        <span class="menu-item-label">{{ nav.settings.label }}</span>
+      </a>
+    </li>
+    {% if isLoginRequired %}
+    <li>
+      <form action="/logout" method="post">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+        <button type="submit" class="menu-item w-full">
+          {{ icon('logout', 'menu-item-icon') }}
+          <span class="menu-item-label">Log out</span>
+        </button>
+      </form>
+    </li>
+    {% endif %}
+  </ul>
+</nav>

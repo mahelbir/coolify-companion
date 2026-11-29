@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" class="dark" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="dark light">
+  <meta name="htmx-config" content='{"includeIndicatorCSS": false, "noSwap": [204, 304, "4xx", "5xx"]}'>
+  <title>{% if title %}{{ title }} | {% endif %}Coolify Companion</title>
+  <script nonce="{{ cspNonce }}">
+    (() => {
+      let theme = 'dark';
+      try {
+        theme = localStorage.getItem('theme') || 'dark';
+      } catch {}
+      const isDark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.classList.toggle('dark', isDark);
+      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+    })();
+  </script>
+  <link rel="icon" href="{{ assetUrl('favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ assetUrl('app.css') }}">
+  <script defer src="{{ vendorUrl('htmx', 'htmx.min.js') }}"></script>
+  <script defer src="{{ vendorUrl('htmx', 'ext/hx-alpine-compat.min.js') }}"></script>
+  <script defer src="{{ vendorUrl('alpine-focus', 'cdn.min.js') }}"></script>
+  <script defer src="{{ vendorUrl('alpine-collapse', 'cdn.min.js') }}"></script>
+  <script defer src="{{ vendorUrl('alpine-anchor', 'cdn.min.js') }}"></script>
+  <script defer src="{{ vendorUrl('alpine', 'cdn.min.js') }}"></script>
+</head>
+<body class="bg-neutral-50 text-black dark:bg-app dark:text-inherit" hx-headers:inherited='{"x-csrf-token": "{{ csrfToken }}"}'>
+  {% block body %}{% endblock %}
+</body>
+</html>

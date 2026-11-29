@@ -1,0 +1,53 @@
+{% extends "layouts/base.njk" %}
+{% from "components/ui.njk" import icon, callout %}
+
+{% macro brand() %}
+<div class="flex min-w-0 items-center gap-2.5">
+  <a href="/" tabindex="-1" aria-hidden="true" class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-coollabs dark:bg-white/[0.06] dark:text-brand-light">{{ icon('layers', 'size-[18px]') }}</a>
+  <a href="/" class="truncate text-[13px] font-semibold text-black dark:text-fg">Coolify Companion</a>
+</div>
+{% endmacro %}
+
+{% block body %}
+<div x-data="{ isMenuOpen: false }" class="app-shell">
+  <header class="app-topbar fixed inset-x-0 top-0 z-50 hidden h-12 items-center border-b border-neutral-200/60 bg-white/95 backdrop-blur lg:flex dark:border-white/[0.06] dark:bg-panel/95">
+    <div class="flex min-w-56 shrink-0 items-center px-4">{{ brand() }}</div>
+  </header>
+
+  <aside class="app-sidebar hidden border-r border-neutral-200/60 bg-white lg:fixed lg:top-12 lg:bottom-0 lg:left-0 lg:z-40 lg:flex lg:w-56 lg:flex-col dark:border-white/[0.06] dark:bg-panel">
+    {% include "components/sidebar.njk" %}
+  </aside>
+
+  <div class="sticky top-0 z-40 flex items-center justify-between gap-x-4 border-b border-neutral-200/60 bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6 lg:hidden dark:border-white/[0.06] dark:bg-panel/95">
+    {{ brand() }}
+    <button type="button" @click="isMenuOpen = true" class="icon-button" aria-label="Open menu">{{ icon('unordered-list', 'size-5') }}</button>
+  </div>
+
+  <div x-show="isMenuOpen" x-cloak class="fixed inset-0 z-[60] lg:hidden" @keydown.escape.window="isMenuOpen = false">
+    <div class="absolute inset-0 bg-black/40" @click="isMenuOpen = false"></div>
+    <div x-show="isMenuOpen" x-trap.inert.noscroll="isMenuOpen" x-transition:enter="transition ease-out duration-150" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0"
+      role="dialog" aria-modal="true" aria-label="Menu" class="absolute inset-y-0 left-0 flex w-64 flex-col bg-white dark:bg-panel">
+      <div class="flex items-center justify-end px-4 py-3">
+        <button type="button" @click="isMenuOpen = false" class="icon-button" aria-label="Close menu">{{ icon('x', 'size-4') }}</button>
+      </div>
+      {% include "components/sidebar.njk" %}
+    </div>
+  </div>
+
+  <main class="app-main min-h-screen px-5 py-6 sm:px-8 lg:ml-56 lg:px-10 lg:pt-[calc(3rem+1.75rem)] lg:pb-10">
+    <div class="mx-auto flex w-full max-w-[1400px] flex-col gap-4">
+      <div>{% block content %}{% endblock %}</div>
+    </div>
+  </main>
+
+  <div x-data="{ toasts: [] }" @toast.window="const toast = {id: Date.now() + Math.random(), ...$event.detail}; toasts.push(toast); setTimeout(() => toasts = toasts.filter(item => item.id !== toast.id), 5000)"
+    class="pointer-events-none fixed right-4 bottom-4 z-[110] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2" aria-live="polite">
+    <template x-for="toast in toasts" :key="toast.id">
+      <div x-transition class="pointer-events-auto rounded-lg border bg-white px-3 py-2.5 text-[12px] shadow-lg dark:bg-raised"
+        :class="toast.type === 'error' ? 'border-red-300/60 text-red-700 dark:border-red-500/30 dark:text-red-300' : 'border-neutral-200 text-neutral-700 dark:border-white/[0.08] dark:text-fg'">
+        <span x-text="toast.message"></span>
+      </div>
+    </template>
+  </div>
+</div>
+{% endblock %}

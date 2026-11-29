@@ -1,0 +1,13 @@
+allowBuilds:
+  '@parcel/watcher': false
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
+
+minimumReleaseAgeExclude:
+  - melperjs@17.4.0
+  - '@mahelbir/settings@6.0.0'
+
+skills:
+  dirs:
+    - .agents/skills

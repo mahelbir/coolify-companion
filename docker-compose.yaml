@@ -1,0 +1,39 @@
+x-http-healthcheck: &http-healthcheck
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 15s
+
+services:
+  companion:
+    build:
+      context: .
+    privileged: true
+    pid: host
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT:-7717}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SERVICE_PASSWORD_COMPANION: ${SERVICE_PASSWORD_COMPANION}
+      UFW_MANAGER_IMAGE: ${UFW_MANAGER_IMAGE:-mahelbir/ufw-manager}
+    networks:
+      - default
+      - coolify
+    ports:
+      - '127.0.0.1:${PORT:-7717}:${PORT:-7717}'
+    volumes:
+      - ./data:/app/data
+      - /:/host:rslave
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+    healthcheck:
+      <<: *http-healthcheck
+      test:
+        ['CMD-SHELL', 'wget -q -O /dev/null "http://127.0.0.1:$${PORT}/health"']
+
+networks:
+  coolify:
+    external: true

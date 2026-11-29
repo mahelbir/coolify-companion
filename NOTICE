@@ -1,0 +1,51 @@
+Coolify Companion
+Copyright (c) 2026 Mahmuthan Elbir
+Licensed under the GNU Affero General Public License, version 3 or later. See LICENSE.
+
+Coolify Companion is not affiliated with or endorsed by Coolify or coolLabs.
+
+Third-party material
+====================
+
+Coolify (https://github.com/coollabsio/coolify)
+  Apache License 2.0, see src/styles/coolify/LICENSE.
+  - src/styles/coolify/: stylesheets copied by scripts/sync-theme.js. app.css and
+    fonts.css are modified; each states its change on its first line.
+  - src/views/: several templates adapt markup and class names from Coolify's
+    Blade components (sidebar, checkbox, callout, status badge, data table,
+    pager, dropdown).
+
+Reicon (https://github.com/dqev/reicon)
+  MIT License, see licenses/MIT.txt.
+  - src/views/vendor/icons.json: outline icon glyphs, taken from Coolify's copy.
+
+Inter (https://github.com/rsms/inter)
+  SIL Open Font License 1.1, see licenses/OFL-1.1.txt.
+  - public/assets/fonts/inter-*.woff2
+
+Geist (https://github.com/vercel/geist-font)
+  SIL Open Font License 1.1, see licenses/OFL-1.1.txt.
+  - public/assets/fonts/geist-*.woff2
+
+Alpine.js and its focus, collapse and anchor plugins (https://github.com/alpinejs/alpine)
+  MIT License, see licenses/MIT.txt.
+  - Served to the browser from node_modules.
+
+htmx (https://github.com/bigskysoftware/htmx)
+  Zero-Clause BSD License, see licenses/0BSD.txt.
+  - Served to the browser from node_modules.
+
+Tailwind CSS, @tailwindcss/forms and @tailwindcss/typography (https://github.com/tailwindlabs)
+  MIT License, see licenses/MIT.txt.
+  - Compiled into public/assets/app.css at build time.
+
+tw-animate-css (https://github.com/Wombosvideo/tw-animate-css)
+  MIT License, see licenses/MIT.txt.
+  - Compiled into public/assets/app.css at build time.
+
+tailwind-scrollbar (https://github.com/adoxography/tailwind-scrollbar)
+  MIT License, see licenses/MIT.txt.
+  - Compiled into public/assets/app.css at build time.
+
+The server-side npm dependencies keep their own licenses, listed in their
+packages; all are permissive (MIT, ISC, BSD, Apache-2.0 and similar).

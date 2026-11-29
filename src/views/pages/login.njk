@@ -1,0 +1,26 @@
+{% extends "layouts/base.njk" %}
+{% from "components/ui.njk" import callout, field %}
+
+{% block body %}
+<section class="auth-shell">
+  <div class="auth-shell-content">
+    <div class="auth-card">
+      <div class="auth-card-heading">
+        <h1>Coolify Companion</h1>
+        <p>Log in with the password set in <code class="font-mono">SERVICE_PASSWORD_COMPANION</code>.</p>
+      </div>
+      <div class="auth-card-body">
+        <form action="/login" method="post" class="flex flex-col gap-4">
+          <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+          <input type="hidden" name="next" value="{{ next }}">
+          {% if error %}{% call callout('danger', error) %}Check the value in Coolify's environment variables.{% endcall %}{% endif %}
+          {% call field('password', 'Password') %}
+          <input id="password" name="password" type="password" class="input" autocomplete="current-password" required autofocus>
+          {% endcall %}
+          <button type="submit" class="button button-highlighted w-full justify-center">Log in</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

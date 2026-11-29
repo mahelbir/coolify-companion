@@ -1,0 +1,85 @@
+{% from "components/ui.njk" import icon %}
+
+{% set listInclude = "#resource-search, #resource-list [name=filter], #resource-list [name=size]" %}
+
+{% macro listAttrs(url) -%}
+hx-get="{{ url }}" hx-target="#resource-list" hx-swap="outerHTML" hx-push-url="true" hx-include="{{ listInclude }}"
+{%- endmacro %}
+
+{% macro search(list, url, placeholder='Search by project, resource or image') %}
+<div class="table-search relative mb-3 w-full min-w-0 sm:max-w-sm">
+  <input id="resource-search" type="search" name="q" value="{{ list.q }}" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}"
+    autocomplete="off" class="input w-full pl-8!"
+    {{ listAttrs(url) }} hx-trigger="input changed delay:300ms, search" hx-vals='{"page": 1}'>
+  <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
+    {{ icon('search', 'size-3.5 text-neutral-400 dark:text-fg-faint') }}
+  </div>
+</div>
+{% endmacro %}
+
+{% macro filters(list, url) %}
+<input type="hidden" name="filter" value="{{ list.filter }}">
+<input type="hidden" name="size" value="{{ list.size }}">
+<div class="view-toggle w-fit gap-0.5 p-0.5" role="group" aria-label="Filter">
+  {% for option in list.filters %}
+  <button type="button" {{ listAttrs(url) }} hx-vals='{"filter": "{{ option.key }}", "page": 1}'
+    class="h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors {{ 'control-selected' if option.key == list.filter else 'text-neutral-500 hover:text-black dark:text-fg-dim dark:hover:text-fg' }}"
+    aria-pressed="{{ 'true' if option.key == list.filter else 'false' }}">
+    {{ option.label }} <span class="ml-0.5 tabular-nums opacity-70">{{ option.count }}</span>
+  </button>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro groupHeader(group) %}
+<div class="flex items-center justify-between gap-3 border-b border-neutral-200 bg-black/[0.02] px-4 py-2 dark:border-white/[0.08] dark:bg-white/[0.02]">
+  <button type="button" class="flex min-w-0 items-center gap-1.5 text-left text-[12px] font-semibold text-black dark:text-fg" @click="isOpen = !isOpen" :aria-expanded="isOpen">
+    {{ icon('chevron-down', 'size-3.5 shrink-0 text-neutral-400 transition-transform dark:text-fg-faint', {':class': "isOpen ? '' : '-rotate-90'"}) }}
+    <span class="truncate">{{ group.projectName or 'No project' }}</span>
+    <span class="text-neutral-400 dark:text-fg-faint">/</span>
+    <span class="truncate font-medium text-neutral-500 dark:text-fg-dim">{{ group.environmentName or 'No environment' }}</span>
+    {% if group.isContinued %}<span class="text-[11px] font-normal text-neutral-400 dark:text-fg-faint">continued</span>{% endif %}
+  </button>
+  <div class="flex shrink-0 items-center gap-3">
+    <span class="text-[11px] tabular-nums text-neutral-500 dark:text-fg-faint">{{ group.enabledCount }}/{{ group.total }} enabled</span>
+    {% if caller %}{{ caller() }}{% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+{% macro pager(list, url) %}
+{% if list.total > list.pageSizes[0] %}
+<footer class="pager flex min-h-11 items-center justify-between border-t border-neutral-200 px-4 text-[11px] text-neutral-500 dark:border-white/[0.08] dark:text-fg-faint">
+  <div class="flex items-center gap-3">
+    <span class="inline-flex h-7 items-center whitespace-nowrap tabular-nums">{{ list.from }}–{{ list.to }} of {{ list.total }}</span>
+    <div x-data="{ isOpen: false }" class="relative" @click.outside="isOpen = false" @keydown.escape.window="isOpen = false">
+      <button type="button" x-ref="sizeTrigger" @click="isOpen = !isOpen" aria-haspopup="listbox" :aria-expanded="isOpen" aria-label="Items per page"
+        class="flex h-7 items-center gap-1 rounded-md border border-neutral-200 pr-1.5 pl-2 text-[11px] leading-none tabular-nums text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-black dark:border-white/[0.08] dark:text-fg-dim dark:hover:bg-white/[0.06] dark:hover:text-fg">
+        <span>{{ list.size }}</span>
+        <span class="text-neutral-400 dark:text-fg-faint">/ page</span>
+        {{ icon('chevron-down', 'size-3.5 shrink-0 text-neutral-400 dark:text-fg-faint') }}
+      </button>
+      <div x-show="isOpen" x-cloak x-anchor.top-start.offset.4="$refs.sizeTrigger" role="listbox" class="listbox-panel z-[90] min-w-24 p-1">
+        {% for size in list.pageSizes %}
+        <button type="button" role="option" aria-selected="{{ 'true' if size == list.size else 'false' }}" class="listbox-option"
+          {{ listAttrs(url) }} hx-vals='{"size": {{ size }}, "page": 1}' @click="isOpen = false">
+          <span class="tabular-nums">{{ size }}</span>
+          {% if size == list.size %}{{ icon('check', 'size-3.5') }}{% endif %}
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="flex items-center gap-1">
+    {% set pagerButton = 'flex size-7 items-center justify-center rounded-md border border-neutral-200 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-black disabled:pointer-events-none disabled:opacity-35 dark:border-white/[0.08] dark:text-fg-dim dark:hover:bg-white/[0.06] dark:hover:text-fg' %}
+    <button type="button" class="{{ pagerButton }}" aria-label="Previous page" {{ listAttrs(url) }} hx-vals='{"page": {{ list.page - 1 }}}'{% if list.page <= 1 %} disabled{% endif %}>
+      {{ icon('arrow-right', 'size-3.5 rotate-180') }}
+    </button>
+    <span class="px-1 tabular-nums">{{ list.page }} / {{ list.totalPages }}</span>
+    <button type="button" class="{{ pagerButton }}" aria-label="Next page" {{ listAttrs(url) }} hx-vals='{"page": {{ list.page + 1 }}}'{% if list.page >= list.totalPages %} disabled{% endif %}>
+      {{ icon('arrow-right', 'size-3.5') }}
+    </button>
+  </div>
+</footer>
+{% endif %}
+{% endmacro %}

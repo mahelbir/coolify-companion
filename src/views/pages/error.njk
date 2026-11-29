@@ -1,0 +1,14 @@
+{% extends "layouts/base.njk" %}
+{% from "components/ui.njk" import icon %}
+
+{% block body %}
+<main class="flex min-h-screen items-center justify-center p-6">
+  <div class="flex max-w-md flex-col items-center gap-3 text-center">
+    <span class="flex size-12 items-center justify-center rounded-full bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-fg-dim">{{ icon('alert-circle', 'size-6') }}</span>
+    <p class="text-[12px] font-medium tabular-nums text-neutral-500 dark:text-fg-faint">{{ statusCode }}</p>
+    <h1 class="text-[20px]! font-semibold! tracking-tight!">{{ heading }}</h1>
+    <p class="text-[13px] text-neutral-600 dark:text-fg-dim">{{ message }}</p>
+    {% if isNavigable %}<a href="/" class="button mt-2">Back to Coolify Companion</a>{% endif %}
+  </div>
+</main>
+{% endblock %}

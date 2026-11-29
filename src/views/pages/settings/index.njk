@@ -1,0 +1,54 @@
+{% extends "layouts/app.njk" %}
+{% from "components/ui.njk" import pageHeader, card, statusBadge, callout %}
+
+{% set themes = [
+  {value: 'dark', label: 'Dark'},
+  {value: 'light', label: 'Light'},
+  {value: 'system', label: 'System'}
+] %}
+
+{% block content %}
+{{ pageHeader('Settings', 'Connection to Coolify and how this panel looks.') }}
+<div class="flex flex-col gap-4">
+  {% if not isLoginRequired %}
+  {% call callout('danger', 'Login is off') %}
+  <code class="font-mono">SERVICE_PASSWORD_COMPANION</code> is empty, so anyone who reaches this panel controls this server. Keep it behind an authenticating proxy, such as Cloudflare Access or Authelia, or set a password.
+  {% endcall %}
+  {% endif %}
+  {% call card('Coolify API', 'Coolify Companion deploys resources through the Coolify API.') %}
+  {% include "pages/settings/token-form.njk" %}
+  {% endcall %}
+
+  {% call card('Appearance', 'Saved in this browser only.') %}
+  <div x-data="{
+      theme: (() => { try { return localStorage.getItem('theme') || 'dark'; } catch { return 'dark'; } })(),
+      apply(value) {
+        this.theme = value;
+        try { localStorage.setItem('theme', value); } catch {}
+        const isDark = value === 'dark' || (value === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', isDark);
+        document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+      }
+    }" class="view-toggle w-fit gap-0.5 p-0.5" role="radiogroup" aria-label="Theme">
+    {% for option in themes %}
+    <button type="button" role="radio" @click="apply('{{ option.value }}')" :aria-checked="theme === '{{ option.value }}'"
+      :class="theme === '{{ option.value }}' ? 'control-selected' : 'text-neutral-500 hover:text-black dark:text-fg-dim dark:hover:text-fg'"
+      class="h-7 rounded-md px-3 text-[12px] font-medium transition-colors">{{ option.label }}</button>
+    {% endfor %}
+  </div>
+  {% endcall %}
+
+  {% call card('About') %}
+  <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-[12px] sm:grid-cols-[12rem_1fr]">
+    <dt class="text-neutral-500 dark:text-fg-dim">Source code</dt>
+    <dd><a href="{{ sourceUrl }}" target="_blank" rel="noopener" class="underline underline-offset-2">{{ sourceUrl | replace('https://', '') }}</a> · AGPL-3.0</dd>
+    <dt class="text-neutral-500 dark:text-fg-dim">Coolify API address</dt>
+    <dd>{% if coolifyUrl %}<code class="font-mono">{{ coolifyUrl }}</code>{% else %}{{ statusBadge('error', coolifyUrlError) }}{% endif %}</dd>
+    <dt class="text-neutral-500 dark:text-fg-dim">Coolify dashboard</dt>
+    <dd>{% if coolifyPublicUrl %}<a href="{{ coolifyPublicUrl }}" target="_blank" rel="noopener" class="underline underline-offset-2">{{ coolifyPublicUrl }}</a>{% else %}{{ statusBadge('neutral', 'Not found') }}{% endif %}</dd>
+    <dt class="text-neutral-500 dark:text-fg-dim">Login</dt>
+    <dd>{% if isLoginRequired %}{{ statusBadge('success', 'On') }}{% else %}{{ statusBadge('error', 'Off') }}{% endif %}</dd>
+  </dl>
+  {% endcall %}
+</div>
+{% endblock %}
