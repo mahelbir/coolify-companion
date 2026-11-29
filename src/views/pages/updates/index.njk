@@ -1,0 +1,25 @@
+{% extends "layouts/app.njk" %}
+{% from "components/ui.njk" import pageHeader, callout %}
+{% from "components/resource-list.njk" import search %}
+
+{% block content %}
+{{ pageHeader('Updates', 'Check the images of chosen services on a schedule and redeploy the resource when a newer image is out.') }}
+<div class="flex flex-col gap-3">
+  {% if dockerError %}
+  {% call callout('danger', 'Docker is not reachable') %}{{ dockerError }}{% endcall %}
+  {% endif %}
+  {% if not hasToken %}
+  {% call callout('warning', 'No Coolify API token') %}
+  Update checks do not run until you save a token in <a href="/settings" class="font-medium underline underline-offset-2">Settings</a>.
+  {% endcall %}
+  {% elif tokenError %}
+  {% call callout('danger', 'Update checks are paused') %}
+  {{ tokenError.message }} Check the token in <a href="/settings" class="font-medium underline underline-offset-2">Settings</a>. Last try {{ tokenError.at | relativeTime }}.
+  {% endcall %}
+  {% endif %}
+  <div>
+    {{ search(list, listUrl) }}
+    {% include "pages/updates/list.njk" %}
+  </div>
+</div>
+{% endblock %}

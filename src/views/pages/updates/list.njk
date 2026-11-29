@@ -1,0 +1,33 @@
+{% from "components/ui.njk" import emptyState %}
+{% from "components/resource-list.njk" import filters, groupHeader, pager %}
+{% from "pages/updates/macros.njk" import tableHeader, updateRow %}
+<div id="resource-list" class="flex flex-col gap-3">
+  {{ filters(list, listUrl) }}
+  <section class="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-white/[0.06] dark:bg-surface">
+    {% if list.total == 0 %}
+    {% if list.q or list.filter != 'all' %}
+    {{ emptyState('No matching resources', 'Try another search or filter.', 'search') }}
+    {% else %}
+    {{ emptyState('No resources found', 'Running containers that Coolify manages appear here.', 'server-update') }}
+    {% endif %}
+    {% else %}
+    <div class="data-table">
+      {{ tableHeader() }}
+      {% for group in list.groups %}
+      <div x-data="{ isOpen: true }" class="min-w-[880px]">
+        {% call groupHeader(group) %}
+        <button type="button" class="button h-7! text-[11px]!" hx-post="/updates/groups/enabled" hx-target="#resource-list" hx-swap="outerHTML"
+          hx-vals="{{ {projectName: group.projectName, environmentName: group.environmentName, isEnabled: 'true'} | dump }}">Enable all</button>
+        <button type="button" class="button h-7! text-[11px]!" hx-post="/updates/groups/enabled" hx-target="#resource-list" hx-swap="outerHTML"
+          hx-vals="{{ {projectName: group.projectName, environmentName: group.environmentName, isEnabled: 'false'} | dump }}">Disable all</button>
+        {% endcall %}
+        <div x-show="isOpen">
+          {% for row in group.rows %}{{ updateRow(row) }}{% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {{ pager(list, listUrl) }}
+  </section>
+</div>

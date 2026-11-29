@@ -1,0 +1,201 @@
+import nunjucks from 'nunjucks';
+import {afterAll, beforeAll, describe, expect, it} from 'vitest';
+import {buildApp} from '../../src/build.js';
+import {cookieNames} from '../setup/cookie-names.js';
+import {config} from '../../src/config/index.js';
+import {formatDateTime, formatRelative} from '../../src/lib/datetime.js';
+import {
+  buildUpdateRows,
+  UPDATE_FILTERS,
+} from '../../src/features/updates/rows.js';
+import {buildResourceList} from '../../src/lib/resource-list.js';
+
+let app;
+let csrf;
+
+beforeAll(async () => {
+  app = buildApp({logger: false});
+  await app.ready();
+  const page = await app.inject({url: '/updates'});
+  csrf = {
+    token: /"x-csrf-token": "([^"]+)"/.exec(page.body)[1],
+    cookie: page.cookies.find(item => item.name === cookieNames.csrf).value,
+  };
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+function post(url, payload) {
+  return app.inject({
+    method: 'POST',
+    url,
+    payload: new URLSearchParams(payload).toString(),
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'x-csrf-token': csrf.token,
+      'hx-request': 'true',
+      'hx-current-url': 'http://local/updates?filter=enabled&page=1',
+    },
+    cookies: {[cookieNames.csrf]: csrf.cookie},
+  });
+}
+
+function readToast(response) {
+  return JSON.parse(response.headers['hx-trigger']).toast;
+}
+
+describe('GET /updates', () => {
+  it('renders the page with the list block and search', async () => {
+    const response = await app.inject({url: '/updates'});
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('id="resource-search"');
+    expect(response.body).toContain('id="resource-list"');
+    expect(response.body).toContain('Outdated');
+    expect(response.body).toContain('href="/settings"');
+  });
+
+  it('renders only the list block for an htmx list request', async () => {
+    const response = await app.inject({
+      url: '/updates?filter=errors',
+      headers: {'hx-request': 'true', 'hx-target': 'div#resource-list'},
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.body.trimStart()).toMatch(/^<div id="resource-list"/);
+    expect(response.body).not.toContain('id="resource-search"');
+  });
+
+  it('falls back to defaults for a bad query', async () => {
+    const response = await app.inject({url: '/updates?filter=nope&page=-3'});
+    expect(response.statusCode).toBe(200);
+  });
+
+  it('renders nothing for a row that is not running', async () => {
+    const response = await app.inject({
+      url: '/updates/services/row?key=missing%2Fservice',
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.body.trim()).toBe('');
+  });
+});
+
+describe('list view', () => {
+  function renderList() {
+    const containers = [
+      {
+        id: 'c1',
+        key: 'p1/web',
+        project: 'p1',
+        service: 'web',
+        name: 'web-p1',
+        image: 'ghcr.io/org/web:1',
+        imageId: 'sha256:web',
+        projectName: 'Main',
+        environmentName: 'production',
+        resourceName: 'Shop "quoted"',
+      },
+      {
+        id: 'c2',
+        key: 'p2/companion',
+        project: 'p2',
+        service: 'companion',
+        name: 'companion-p2',
+        image: 'p2-companion',
+        imageId: 'sha256:local',
+        projectName: 'Main',
+        environmentName: 'production',
+        resourceName: 'companion',
+      },
+    ];
+    const rows = buildUpdateRows({
+      containers,
+      repoDigests: new Map([['sha256:web', ['web@sha256:1']]]),
+      services: {'p1/web': {isEnabled: true, interval: '6h'}},
+      records: {
+        'p1/web': {
+          checkedAt: new Date().toISOString(),
+          result: 'error',
+          message: 'pull denied',
+        },
+      },
+      links: new Map([['p1', 'https://coolify.example.com/x']]),
+      isChecking: key => key === 'p1/web',
+    });
+    const list = buildResourceList(
+      rows,
+      {q: '', filter: 'all', page: 1, size: 50},
+      {filters: UPDATE_FILTERS, isEnabled: row => row.isEnabled},
+    );
+    const env = new nunjucks.Environment(
+      new nunjucks.FileSystemLoader(config.viewsPath),
+      {autoescape: true},
+    );
+    env.addGlobal('icons', {});
+    env.addFilter('relativeTime', formatRelative);
+    env.addFilter('dateTime', formatDateTime);
+    return env.render('pages/updates/list.njk', {list, listUrl: '/updates'});
+  }
+
+  it('renders rows, groups and locked services', async () => {
+    const html = await renderList();
+    expect(html).toContain('Main');
+    expect(html).toContain('1/2 enabled');
+    expect(html).toContain('Enable all');
+    expect(html).toContain('href="https://coolify.example.com/x"');
+    expect(html).toContain('Shop &quot;quoted&quot;');
+    expect(html).toContain('Built locally');
+    expect(html).toContain('hx-trigger="every 2s"');
+    expect(html).toContain('Checking…');
+    expect(html).toContain('hx-vals="{&quot;key&quot;:&quot;p1/web&quot;}"');
+  });
+});
+
+describe('POST /updates', () => {
+  it('rejects an invalid interval with an error toast', async () => {
+    const response = await post('/updates/services/interval', {
+      key: 'p/s',
+      interval: 'soon',
+    });
+    expect(response.statusCode).toBe(204);
+    expect(readToast(response)).toEqual({
+      type: 'error',
+      message: 'Must be a duration such as 30m, 12h or 1d',
+    });
+  });
+
+  it('refuses to enable a service that is not running', async () => {
+    const response = await post('/updates/services/enabled', {
+      key: 'missing/service',
+      isEnabled: 'true',
+    });
+    expect(response.statusCode).toBe(204);
+    expect(readToast(response).type).toBe('error');
+  });
+
+  it('refuses to check a service that is not running', async () => {
+    const response = await post('/updates/services/check', {
+      key: 'missing/service',
+    });
+    expect(response.statusCode).toBe(204);
+    expect(readToast(response).message).toMatch(/not running/);
+  });
+
+  it('answers a group toggle with the list block', async () => {
+    const response = await post('/updates/groups/enabled', {
+      projectName: 'none',
+      environmentName: 'none',
+      isEnabled: 'true',
+    });
+    expect(response.statusCode).toBe(200);
+    expect(readToast(response).message).toBe(
+      'Enabled update checks for 0 services.',
+    );
+    expect(response.body).toContain('id="resource-list"');
+  });
+
+  it('validates the body', async () => {
+    const response = await post('/updates/services/check', {});
+    expect(response.statusCode).toBe(400);
+  });
+});

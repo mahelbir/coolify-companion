@@ -61,7 +61,7 @@ describe('with a password', () => {
 
   it('sends an htmx request to the login page', async () => {
     const response = await loginApp.inject({
-      url: '/settings',
+      url: '/updates',
       headers: {'hx-request': 'true'},
     });
     expect(response.statusCode).toBe(401);
@@ -163,10 +163,15 @@ describe('with a password', () => {
 });
 
 describe('without a password', () => {
-  it('serves pages without a login and warns on the settings page', async () => {
-    const response = await app.inject({url: '/settings'});
+  it('serves pages without a login', async () => {
+    const response = await app.inject({url: '/updates'});
     expect(response.statusCode).toBe(200);
     expect(response.body).not.toContain('Log out');
+    expect(response.body).not.toContain('Login is off');
+  });
+
+  it('warns on the settings page', async () => {
+    const response = await app.inject({url: '/settings'});
     expect(response.body).toContain('Login is off');
   });
 

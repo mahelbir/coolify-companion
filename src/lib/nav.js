@@ -1,4 +1,6 @@
-export const MAIN_NAV = Object.freeze([]);
+export const MAIN_NAV = Object.freeze([
+  {label: 'Updates', icon: 'server-update', href: '/updates'},
+]);
 
 export const SETTINGS_NAV = Object.freeze({
   label: 'Settings',

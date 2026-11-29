@@ -1,5 +1,7 @@
 import {FileSettingsStore, Settings} from '@mahelbir/settings';
 import {z} from 'zod';
+import {updatesSettingsSchema} from '../features/updates/settings-schema.js';
+import {updatesStateSchema} from '../features/updates/state-schema.js';
 import {createLogger} from './logger.js';
 import {ensurePrivateFile, getDataFilePath} from './storage.js';
 
@@ -11,9 +13,12 @@ export const settingsSchema = z.object({
       apiToken: z.string().trim().default(''),
     })
     .prefault({}),
+  updates: updatesSettingsSchema,
 });
 
-export const stateSchema = z.object({});
+export const stateSchema = z.object({
+  updates: updatesStateSchema,
+});
 
 function createSettings(name, schema) {
   return new Settings({

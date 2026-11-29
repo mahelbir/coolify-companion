@@ -1,0 +1,192 @@
+import {StatusCodes} from 'http-status-codes';
+import {z} from 'zod';
+import {
+  loadTokenStatus,
+  loadUpdateRows,
+  updateChecker,
+} from '../../features/updates/service.js';
+import {
+  UPDATE_FILTER_KEYS,
+  UPDATE_FILTERS,
+} from '../../features/updates/rows.js';
+import {
+  buildResourceList,
+  readResourceListQuery,
+} from '../../lib/resource-list.js';
+import {checkboxField, intervalField} from '../../lib/settings-fields.js';
+import {patchSettings} from '../../lib/settings.js';
+
+const LIST_URL = '/updates';
+const LIST_TARGET = 'resource-list';
+const PAGE_TEMPLATE = 'pages/updates/index.njk';
+const LIST_TEMPLATE = 'pages/updates/list.njk';
+const ROW_TEMPLATE = 'pages/updates/row.njk';
+const LOCKED_MESSAGE = 'This image is built locally and cannot be pulled.';
+const MISSING_MESSAGE = 'This service is not running anymore.';
+
+const serviceKeyField = z.string().trim().min(1).max(512);
+
+const keyBodySchema = z.object({key: serviceKeyField});
+const keyQuerySchema = z.object({key: serviceKeyField});
+const enabledBodySchema = z.object({
+  key: serviceKeyField,
+  isEnabled: checkboxField,
+});
+const groupBodySchema = z.object({
+  projectName: z.string().max(512).default(''),
+  environmentName: z.string().max(512).default(''),
+  isEnabled: checkboxField,
+});
+const intervalBodySchema = z.object({
+  key: serviceKeyField,
+  interval: z.string().max(64).default(''),
+});
+
+const listOptions = {
+  filters: UPDATE_FILTERS,
+  isEnabled: row => row.isEnabled,
+};
+
+function readListQuery(request, reply) {
+  const currentUrl = request.headers['hx-current-url'];
+  const query =
+    request.method === 'GET' || !URL.canParse(currentUrl)
+      ? request.query
+      : Object.fromEntries(new URL(currentUrl).searchParams);
+  return readResourceListQuery(
+    {query, cookies: request.cookies},
+    reply,
+    UPDATE_FILTER_KEYS,
+  );
+}
+
+async function renderList(request, reply, template = LIST_TEMPLATE) {
+  const query = readListQuery(request, reply);
+  const [{rows, dockerError}, tokenStatus] = await Promise.all([
+    loadUpdateRows(),
+    loadTokenStatus(),
+  ]);
+  return reply.page(template, {
+    title: 'Updates',
+    listUrl: LIST_URL,
+    list: buildResourceList(rows, query, listOptions),
+    dockerError,
+    ...tokenStatus,
+  });
+}
+
+async function findRow(key) {
+  const {rows} = await loadUpdateRows({key});
+  return rows[0] ?? null;
+}
+
+function rejectRow(reply, row) {
+  const message = row ? LOCKED_MESSAGE : MISSING_MESSAGE;
+  reply.toast('error', message);
+  return reply.code(StatusCodes.NO_CONTENT).send();
+}
+
+function describeToggle(count, isEnabled) {
+  const noun = count === 1 ? 'service' : 'services';
+  return `${isEnabled ? 'Enabled' : 'Disabled'} update checks for ${count} ${noun}.`;
+}
+
+export default async function updatesRoutes(fastify) {
+  fastify.get('/', async (request, reply) =>
+    renderList(
+      request,
+      reply,
+      request.htmxTarget === LIST_TARGET ? LIST_TEMPLATE : PAGE_TEMPLATE,
+    ),
+  );
+
+  fastify.get(
+    '/services/row',
+    {schema: {querystring: keyQuerySchema}},
+    async (request, reply) =>
+      reply.page(ROW_TEMPLATE, {row: await findRow(request.query.key)}),
+  );
+
+  fastify.post(
+    '/services/enabled',
+    {schema: {body: enabledBodySchema}},
+    async (request, reply) => {
+      const {key, isEnabled} = request.body;
+      const row = await findRow(key);
+      if (!row || row.isLocked) {
+        return rejectRow(reply, row);
+      }
+      await patchSettings({updates: {services: {[key]: {isEnabled}}}});
+      return renderList(request, reply);
+    },
+  );
+
+  fastify.post(
+    '/groups/enabled',
+    {schema: {body: groupBodySchema}},
+    async (request, reply) => {
+      const {projectName, environmentName, isEnabled} = request.body;
+      const query = readListQuery(request, reply);
+      const {rows} = await loadUpdateRows();
+      const {groups} = buildResourceList(
+        rows,
+        {...query, page: 1, size: Math.max(rows.length, 1)},
+        listOptions,
+      );
+      const keys = groups
+        .filter(
+          group =>
+            group.projectName === projectName &&
+            group.environmentName === environmentName,
+        )
+        .flatMap(group => group.rows)
+        .filter(row => !row.isLocked)
+        .map(row => row.key);
+      if (keys.length > 0) {
+        await patchSettings({
+          updates: {
+            services: Object.fromEntries(keys.map(key => [key, {isEnabled}])),
+          },
+        });
+      }
+      reply.toast('success', describeToggle(keys.length, isEnabled));
+      return renderList(request, reply);
+    },
+  );
+
+  fastify.post(
+    '/services/interval',
+    {schema: {body: intervalBodySchema}},
+    async (request, reply) => {
+      const {key} = request.body;
+      const parsed = intervalField.safeParse(request.body.interval);
+      if (!parsed.success) {
+        reply.toast('error', parsed.error.issues[0].message);
+        return reply.code(StatusCodes.NO_CONTENT).send();
+      }
+      const row = await findRow(key);
+      if (!row || row.isLocked) {
+        return rejectRow(reply, row);
+      }
+      await patchSettings({
+        updates: {services: {[key]: {interval: parsed.data}}},
+      });
+      reply.toast('success', `Checks every ${parsed.data}.`);
+      return reply.code(StatusCodes.NO_CONTENT).send();
+    },
+  );
+
+  fastify.post(
+    '/services/check',
+    {schema: {body: keyBodySchema}},
+    async (request, reply) => {
+      const {key} = request.body;
+      const row = await findRow(key);
+      if (!row || row.isLocked) {
+        return rejectRow(reply, row);
+      }
+      updateChecker.checkNow(key);
+      return reply.page(ROW_TEMPLATE, {row: await findRow(key)});
+    },
+  );
+}
