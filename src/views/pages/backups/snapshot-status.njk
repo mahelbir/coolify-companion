@@ -1,0 +1,12 @@
+{% from "components/ui.njk" import statusBadge %}
+<div id="{{ status.domId }}-status" class="min-w-0"{% if status.isSnapshotPending %} hx-get="/backups/services/status" hx-vals='{"key": {{ status.key | dump }}}' hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  {% if status.isSnapshotPending %}
+  {{ statusBadge('running', 'Snapshot running…') }}
+  {% elif status.lastSnapshot %}
+  {% set isFailed = status.lastSnapshot.status == 'error' %}
+  {{ statusBadge('error' if isFailed else 'success', ('Failed ' if isFailed else 'Done ') + (status.lastSnapshot.at | relativeTime), status.lastSnapshot.message) }}
+  {% if isFailed %}<p class="mt-0.5 line-clamp-2 text-[11px] break-all text-red-700 dark:text-red-300" title="{{ status.lastSnapshot.message }}">{{ status.lastSnapshot.message }}</p>{% endif %}
+  {% else %}
+  {{ statusBadge('neutral', 'No snapshot yet') }}
+  {% endif %}
+</div>

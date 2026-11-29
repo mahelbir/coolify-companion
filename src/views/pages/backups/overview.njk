@@ -1,0 +1,51 @@
+{% from "components/ui.njk" import card, checkbox, field, statusBadge %}
+<div id="backups-overview">
+  {% call card('Ready folder', 'Only finished files enter the ready folder, always as hard links. Point your backup tool at it, or at a parent of it, read-only.') %}
+  <div class="flex flex-col gap-5">
+    <form class="flex flex-col gap-4" x-data="{ isStaging: {{ 'true' if config.isCoolifyStagingEnabled else 'false' }} }" hx-post="/backups/settings" hx-target="#backups-overview" hx-swap="outerHTML">
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {% call field('ready-path', 'Ready folder', 'Host path. Coolify backups land in coolify/, SQLite snapshots in sqlite/. A hidden work folder sits next to it on the same filesystem.') %}
+        <input id="ready-path" name="readyPath" type="text" required spellcheck="false" autocomplete="off" class="input w-full font-mono" value="{{ config.readyPath }}">
+        {% endcall %}
+      </div>
+      <div class="flex flex-col gap-1">
+        {{ checkbox('coolify-staging', 'isCoolifyStagingEnabled', config.isCoolifyStagingEnabled, 'Copy Coolify backups', false, {'x-model': 'isStaging'}) }}
+        <p class="text-[11px] text-neutral-500 dark:text-fg-faint">Adds Coolify's finished database backups to the ready folder. A backup is added once it has not changed for 30 minutes and no program is writing it. When Coolify deletes a backup, its copy is deleted too.</p>
+      </div>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2" x-show="isStaging"{% if not config.isCoolifyStagingEnabled %} style="display: none"{% endif %}>
+        {% call field('coolify-backups-path', 'Coolify backups folder', 'Host path where Coolify writes its backups. It gets a CACHEDIR.TAG so backup tools skip the originals.') %}
+        <input id="coolify-backups-path" name="coolifyBackupsPath" type="text" :required="isStaging" spellcheck="false" autocomplete="off" class="input w-full font-mono" value="{{ config.coolifyBackupsPath }}">
+        {% endcall %}
+      </div>
+      <div><button type="submit" class="button button-highlighted">Save</button></div>
+    </form>
+
+    <dl class="grid grid-cols-1 gap-x-6 gap-y-3 border-t border-neutral-200 pt-4 text-[12px] sm:grid-cols-[12rem_1fr] dark:border-white/[0.06]">
+      <dt class="text-neutral-500 dark:text-fg-dim">Last run</dt>
+      <dd>{% if run.runningSince %}{{ statusBadge('running', 'Running since ' + (run.runningSince | dateTime), 'Started ' + (run.runningSince | relativeTime)) }}{% elif run.isRunning %}{{ statusBadge('running', 'Running') }}{% elif backups.lastRunAt %}<span title="{{ backups.lastRunAt | dateTime }}">{{ backups.lastRunAt | relativeTime }}</span>{% else %}{{ statusBadge('neutral', 'Never') }}{% endif %}</dd>
+      <dt class="text-neutral-500 dark:text-fg-dim">Deletions held until</dt>
+      <dd>
+        {% if isHeld %}
+        {{ statusBadge('warning', backups.holdUntil | dateTime, 'Runs stopped or the clock moved, so no copy or snapshot is deleted until then.') }}
+        {% else %}
+        {{ statusBadge('neutral', 'Not held') }}
+        {% endif %}
+      </dd>
+      <dt class="text-neutral-500 dark:text-fg-dim">Last errors</dt>
+      <dd>
+        {% if backups.lastRun and backups.lastRun.errors.length %}
+        <ul class="flex flex-col gap-1 font-mono text-[11px] text-red-700 dark:text-red-300">
+          {% for error in backups.lastRun.errors %}<li class="break-all">{{ error }}</li>{% endfor %}
+        </ul>
+        {% elif backups.lastRun %}
+        {{ statusBadge('success', 'None') }}
+        {% else %}
+        {{ statusBadge('neutral', 'No run yet') }}
+        {% endif %}
+      </dd>
+      <dt class="text-neutral-500 dark:text-fg-dim">SQLite scan</dt>
+      <dd>{% include "pages/backups/scan-status.njk" %}</dd>
+    </dl>
+  </div>
+  {% endcall %}
+</div>

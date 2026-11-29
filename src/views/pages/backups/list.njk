@@ -1,0 +1,42 @@
+{% from "components/ui.njk" import callout, emptyState %}
+{% from "components/resource-list.njk" import filters, groupHeader, pager, listInclude %}
+{% from "pages/backups/grid.njk" import rowGrid %}
+<div id="resource-list" class="flex flex-col gap-3" hx-get="/backups" hx-trigger="backups-refresh from:body" hx-target="this" hx-swap="outerHTML" hx-include="{{ listInclude }}">
+  {% if dockerError %}
+  {% call callout('danger', 'Docker is unreachable') %}
+  Coolify Companion cannot list containers: {{ dockerError }}
+  {% endcall %}
+  {% endif %}
+  {{ filters(list, '/backups') }}
+  <section class="rounded-xl border border-neutral-200 bg-white dark:border-white/[0.06] dark:bg-surface">
+    {% if list.total == 0 %}
+    {{ emptyState('No resources', 'No Coolify container matches this view.' if not dockerError else 'The list is empty until Docker answers.', 'database') }}
+    {% else %}
+    <div class="data-table">
+      <div class="min-w-[64rem]">
+        <div class="data-table-header {{ rowGrid }}">
+          <span>Resource</span>
+          <span>SQLite databases</span>
+          <span>Enabled</span>
+          <span>Interval</span>
+          <span>Keep count</span>
+          <span>Keep days</span>
+          <span>Last snapshot</span>
+          <span class="sr-only">Actions</span>
+        </div>
+        {% for group in list.groups %}
+        <div x-data="{ isOpen: true }">
+          {{ groupHeader(group) }}
+          <div x-show="isOpen">
+            {% for row in group.rows %}
+            {% include "pages/backups/row.njk" %}
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    {{ pager(list, '/backups') }}
+  </section>
+</div>

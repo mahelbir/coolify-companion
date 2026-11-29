@@ -1,5 +1,6 @@
 export const MAIN_NAV = Object.freeze([
   {label: 'Updates', icon: 'server-update', href: '/updates'},
+  {label: 'Backups', icon: 'database', href: '/backups'},
 ]);
 
 export const SETTINGS_NAV = Object.freeze({

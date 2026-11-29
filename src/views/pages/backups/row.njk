@@ -1,0 +1,35 @@
+{% from "components/ui.njk" import checkbox, icon %}
+{% from "pages/backups/grid.njk" import rowGrid %}
+<form id="{{ row.domId }}" class="grid {{ rowGrid }} items-center gap-4 border-b border-neutral-200 px-4 py-3 text-[12px] last:border-b-0 dark:border-white/[0.06]"
+  hx-post="/backups/services" hx-trigger="change" hx-target="this" hx-swap="outerHTML">
+  <input type="hidden" name="key" value="{{ row.key }}">
+  <div class="min-w-0">
+    {% if row.link %}
+    <a href="{{ row.link }}" target="_blank" rel="noopener" class="inline-flex max-w-full items-center gap-1 font-medium text-black hover:underline dark:text-fg">
+      <span class="truncate">{{ row.resourceName }}</span>{{ icon('external-link', 'size-3 shrink-0 text-neutral-400 dark:text-fg-faint') }}
+    </a>
+    {% else %}
+    <span class="block truncate font-medium text-black dark:text-fg">{{ row.resourceName }}</span>
+    {% endif %}
+    <span class="block truncate text-[11px] text-neutral-500 dark:text-fg-faint" title="{{ row.name }}">{{ row.service }}</span>
+  </div>
+  <div class="min-w-0">
+    {% if row.databases.length %}
+    <ul class="flex flex-col gap-0.5 font-mono text-[11px] text-neutral-700 dark:text-fg-dim">
+      {% for database in row.databases %}<li class="truncate" title="{{ database }}">{{ database }}</li>{% endfor %}
+    </ul>
+    {% elif row.scannedAt %}
+    <span class="text-neutral-500 dark:text-fg-faint">None found</span>
+    {% else %}
+    <span class="text-neutral-500 dark:text-fg-faint">Not scanned</span>
+    {% endif %}
+  </div>
+  <div>{{ checkbox(row.domId + '-enabled', 'isEnabled', row.settings.isEnabled, '', false, {'aria-label': 'Snapshot ' + row.resourceName + ' ' + row.service}) }}</div>
+  <input name="interval" type="text" required spellcheck="false" autocomplete="off" aria-label="Interval" class="input w-full font-mono" value="{{ row.settings.interval }}" title="A duration such as 30m, 1h or 1d">
+  <input name="keepCount" type="number" min="0" step="1" required aria-label="Keep count" class="input w-full tabular-nums" value="{{ row.settings.keepCount }}" title="Snapshots to keep, 0 keeps all">
+  <input name="keepDays" type="number" min="0" step="1" required aria-label="Keep days" class="input w-full tabular-nums" value="{{ row.settings.keepDays }}" title="Days to keep, 0 keeps all">
+  <div class="min-w-0">{% set status = row %}{% include "pages/backups/snapshot-status.njk" %}</div>
+  <div class="flex justify-end">
+    <button type="button" class="button" hx-post="/backups/services/snapshot" hx-target="#{{ row.domId }}-status" hx-swap="outerHTML">Snapshot now</button>
+  </div>
+</form>

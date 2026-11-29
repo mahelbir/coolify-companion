@@ -1,0 +1,331 @@
+import {mkdirSync, mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import * as path from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
+import {cookieNames} from '../setup/cookie-names.js';
+import {createMountTable} from '../../src/features/backups/mount-table.js';
+import {backupsDeps} from '../../src/features/backups/runtime.js';
+import {isScanning, startScan} from '../../src/features/backups/service.js';
+import {backupsTask} from '../../src/features/backups/task.js';
+import {patchSettings, settings, state} from '../../src/lib/settings.js';
+import {buildApp} from '../../src/build.js';
+
+const KEY = 'app-uuid/web';
+const FORM = {'content-type': 'application/x-www-form-urlencoded'};
+
+let app;
+let root;
+let csrf;
+let containers;
+
+function makeContainer(key, sources, overrides = {}) {
+  const [project, service] = key.split('/');
+  return {
+    id: `${service}-id`,
+    name: `${service}-1`,
+    image: `${service}:latest`,
+    project,
+    service,
+    key,
+    projectName: 'main',
+    environmentName: 'production',
+    resourceName: service,
+    mounts: sources.map(Source => ({Type: 'bind', Source})),
+    ...overrides,
+  };
+}
+
+async function readCsrf() {
+  const page = await app.inject({url: '/settings'});
+  return {
+    token: /"x-csrf-token": "([^"]+)"/.exec(page.body)[1],
+    cookie: page.cookies.find(item => item.name === cookieNames.csrf).value,
+  };
+}
+
+function post(url, payload = '') {
+  return app.inject({
+    method: 'POST',
+    url,
+    payload,
+    headers: {...FORM, 'x-csrf-token': csrf.token, 'hx-request': 'true'},
+    cookies: {[cookieNames.csrf]: csrf.cookie},
+  });
+}
+
+beforeAll(async () => {
+  root = mkdtempSync(path.join(tmpdir(), 'backups-route-'));
+  const databasePath = path.join(root, 'data/app/app.db');
+  mkdirSync(path.dirname(databasePath), {recursive: true});
+  const database = new DatabaseSync(databasePath);
+  database.exec('create table items (id integer primary key)');
+  database.close();
+  Object.assign(backupsDeps, {
+    fsRoot: root,
+    listContainers: async () => containers,
+    readMountTable: async () => createMountTable(new Map()),
+    listOpenFiles: async () => new Set(),
+    getResourceLinks: async () =>
+      new Map([['app-uuid', 'https://coolify.example.com/project/p']]),
+  });
+  app = buildApp({logger: false});
+  await app.ready();
+  csrf = await readCsrf();
+});
+
+beforeEach(() => {
+  containers = [
+    makeContainer(KEY, ['/data/app']),
+    makeContainer('other-uuid/worker', ['/data/none']),
+  ];
+});
+
+afterAll(async () => {
+  await app.close();
+  rmSync(root, {recursive: true, force: true});
+});
+
+describe('backups page', () => {
+  it('lists resources with their Coolify link', async () => {
+    const response = await app.inject({url: '/backups'});
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('Ready folder');
+    expect(response.body).toContain(
+      'href="https://coolify.example.com/project/p"',
+    );
+    expect(response.body).toContain('worker');
+    expect(response.body).toContain('0/2 enabled');
+  });
+
+  it('renders only the list block for an htmx list request', async () => {
+    const response = await app.inject({
+      url: '/backups?filter=enabled',
+      headers: {'hx-request': 'true', 'hx-target': 'div#resource-list'},
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.body).not.toContain('<html');
+    expect(response.body).toContain('id="resource-list"');
+    expect(response.body).toContain('No resources');
+  });
+
+  it('shows a callout when Docker is unreachable', async () => {
+    const original = backupsDeps.listContainers;
+    backupsDeps.listContainers = async () => {
+      throw new Error('connect ENOENT /var/run/docker.sock');
+    };
+    try {
+      const response = await app.inject({url: '/backups'});
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain('Docker is unreachable');
+    } finally {
+      backupsDeps.listContainers = original;
+    }
+  });
+});
+
+describe('backups settings', () => {
+  it('saves valid folders', async () => {
+    const response = await post(
+      '/backups/settings',
+      'isCoolifyStagingEnabled=true&readyPath=/srv/ready/&coolifyBackupsPath=/data/coolify/backups',
+    );
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['hx-trigger']).toContain('Backup settings saved.');
+    expect(await settings.get('backups')).toMatchObject({
+      isCoolifyStagingEnabled: true,
+      readyPath: '/srv/ready',
+    });
+    const off = await post(
+      '/backups/settings',
+      'readyPath=/data/backup-ready&coolifyBackupsPath=/data/coolify/backups',
+    );
+    expect(off.statusCode).toBe(200);
+    expect((await settings.get('backups')).isCoolifyStagingEnabled).toBe(false);
+  });
+
+  it('refuses relative and nested folders', async () => {
+    const relative = await post(
+      '/backups/settings',
+      'readyPath=ready&coolifyBackupsPath=/data/coolify/backups',
+    );
+    expect(relative.statusCode).toBe(400);
+    const nested = await post(
+      '/backups/settings',
+      'isCoolifyStagingEnabled=true&readyPath=/data/coolify/backups/ready&coolifyBackupsPath=/data/coolify/backups',
+    );
+    expect(nested.statusCode).toBe(400);
+    expect(nested.headers['hx-trigger']).toContain('must not contain');
+  });
+
+  it.each([
+    ['/', 'cannot be the root folder'],
+    ['/data', 'data folder'],
+    ['/data/coolify', 'data folder'],
+    ['/data/coolify/', 'data folder'],
+  ])('refuses %s as the ready folder', async (readyPath, message) => {
+    const response = await post(
+      '/backups/settings',
+      `readyPath=${encodeURIComponent(readyPath)}&coolifyBackupsPath=/srv/coolify-backups`,
+    );
+    expect(response.statusCode).toBe(400);
+    expect(response.headers['hx-trigger']).toContain(message);
+  });
+
+  it('checks the Coolify backups folder only while copying is on', async () => {
+    await post(
+      '/backups/settings',
+      'isCoolifyStagingEnabled=true&readyPath=/data/backup-ready&coolifyBackupsPath=/srv/coolify-backups',
+    );
+    const off = await post(
+      '/backups/settings',
+      'readyPath=/srv/coolify-backups/ready&coolifyBackupsPath=relative',
+    );
+    expect(off.statusCode).toBe(200);
+    expect(await settings.get('backups')).toMatchObject({
+      isCoolifyStagingEnabled: false,
+      readyPath: '/srv/coolify-backups/ready',
+      coolifyBackupsPath: '/srv/coolify-backups',
+    });
+    const missing = await post('/backups/settings', 'readyPath=/srv/ready');
+    expect(missing.statusCode).toBe(200);
+    const on = await post(
+      '/backups/settings',
+      'isCoolifyStagingEnabled=true&readyPath=/srv/ready&coolifyBackupsPath=relative',
+    );
+    expect(on.statusCode).toBe(400);
+    expect(on.headers['hx-trigger']).toContain('must be an absolute path');
+    const onNested = await post(
+      '/backups/settings',
+      'isCoolifyStagingEnabled=true&readyPath=/srv/coolify-backups/ready&coolifyBackupsPath=/srv/coolify-backups',
+    );
+    expect(onNested.statusCode).toBe(400);
+    await post(
+      '/backups/settings',
+      'readyPath=/data/backup-ready&isCoolifyStagingEnabled=true&coolifyBackupsPath=/data/coolify/backups',
+    );
+  });
+
+  it('shows the Coolify backups folder field only while copying is on', async () => {
+    const page = await app.inject({url: '/backups'});
+    expect(page.body).toContain('Copy Coolify backups');
+    expect(page.body).toContain('x-show="isStaging"');
+    expect(page.body).toContain('x-model="isStaging"');
+  });
+
+  it('saves a service row', async () => {
+    const response = await post(
+      '/backups/services',
+      `key=${encodeURIComponent(KEY)}&isEnabled=true&interval=30m&keepCount=5&keepDays=7`,
+    );
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('value="30m"');
+    expect((await settings.get('backups')).services[KEY]).toEqual({
+      isEnabled: true,
+      interval: '30m',
+      keepCount: 5,
+      keepDays: 7,
+    });
+    const invalid = await post(
+      '/backups/services',
+      `key=${encodeURIComponent(KEY)}&interval=soon&keepCount=1&keepDays=0`,
+    );
+    expect(invalid.statusCode).toBe(400);
+  });
+
+  it('refuses settings for a service that is not running', async () => {
+    const response = await post(
+      '/backups/services',
+      'key=ghost-uuid%2Fweb&isEnabled=true&interval=30m&keepCount=5&keepDays=7',
+    );
+    expect(response.statusCode).toBe(204);
+    expect(response.headers['hx-trigger']).toContain('no longer running');
+    expect((await settings.get('backups')).services['ghost-uuid/web']).toBe(
+      undefined,
+    );
+  });
+});
+
+describe('backups actions', () => {
+  it('scans in the background and refreshes the list when done', async () => {
+    const response = await post('/backups/scan');
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['hx-trigger']).toContain('Scan started.');
+    await startScan();
+    const quick = await post('/backups/scan');
+    expect(JSON.parse(quick.headers['hx-trigger'])).toMatchObject({
+      toast: {type: 'success'},
+    });
+    await startScan();
+    expect(isScanning()).toBe(false);
+    const status = await app.inject({url: '/backups/scan'});
+    expect(JSON.parse(status.headers['hx-trigger'])).toEqual({
+      'backups-refresh': true,
+    });
+    const page = await app.inject({url: '/backups?filter=sqlite'});
+    expect(page.body).toContain('/data/app/app.db');
+  });
+
+  it('takes a snapshot on demand and reports it on the row', async () => {
+    const response = await post(
+      '/backups/services/snapshot',
+      `key=${encodeURIComponent(KEY)}`,
+    );
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['hx-trigger']).toContain('Snapshot started.');
+    await backupsTask.trigger();
+    const status = await app.inject({
+      url: `/backups/services/status?key=${encodeURIComponent(KEY)}`,
+    });
+    expect(status.statusCode).toBe(200);
+    expect(status.body).toContain('Done');
+    expect(status.body).not.toContain('hx-trigger="every 2s"');
+  });
+
+  it('refuses a malformed service key', async () => {
+    const response = await post('/backups/services/snapshot', 'key=nokey');
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('refuses a snapshot for a service that is not running', async () => {
+    const response = await post(
+      '/backups/services/snapshot',
+      'key=ghost-uuid%2Fweb',
+    );
+    expect(response.statusCode).toBe(204);
+    expect(response.headers['hx-trigger']).toContain('no longer running');
+    await backupsTask.trigger();
+    expect(
+      (await state.get('backups')).services['ghost-uuid/web'],
+    ).toBeUndefined();
+  });
+
+  it('shows since when a run is active', async () => {
+    await patchSettings({backups: {services: {[KEY]: {isEnabled: true}}}});
+    const original = backupsDeps.listContainers;
+    let release;
+    let hasStarted;
+    const started = new Promise(resolve => {
+      hasStarted = resolve;
+    });
+    backupsDeps.listContainers = () => {
+      backupsDeps.listContainers = original;
+      return new Promise(resolve => {
+        hasStarted();
+        release = () => resolve(containers);
+      });
+    };
+    const run = backupsTask.trigger();
+    try {
+      await started;
+      const page = await app.inject({url: '/backups'});
+      expect(page.body).toContain('Running since');
+    } finally {
+      backupsDeps.listContainers = original;
+      release();
+      await run;
+    }
+    const page = await app.inject({url: '/backups'});
+    expect(page.body).not.toContain('Running since');
+  });
+});

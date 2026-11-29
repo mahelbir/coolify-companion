@@ -1,0 +1,18 @@
+{% from "components/ui.njk" import icon, statusBadge %}
+<div id="scan-status" class="flex flex-wrap items-center gap-3"{% if isScanning %} hx-get="/backups/scan" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  {% if isScanning %}
+  {{ statusBadge('running', 'Scanning…') }}
+  {% elif backups.scan and backups.scan.finishedAt %}
+  {% if backups.scan.error %}
+  {{ statusBadge('error', 'Finished with errors ' + (backups.scan.finishedAt | relativeTime), backups.scan.error) }}
+  {% else %}
+  {{ statusBadge('success', 'Finished ' + (backups.scan.finishedAt | relativeTime)) }}
+  {% endif %}
+  {% else %}
+  {{ statusBadge('neutral', 'Not scanned yet') }}
+  {% endif %}
+  <button type="button" class="button" hx-post="/backups/scan" hx-target="#scan-status" hx-swap="outerHTML"{% if isScanning %} disabled{% endif %}>
+    {{ icon('search', 'size-3.5') }} Scan
+  </button>
+  <span class="text-[11px] text-neutral-500 dark:text-fg-faint">Finds SQLite databases in the folders and volumes mounted into every Coolify container. It can take minutes on a big server.</span>
+</div>

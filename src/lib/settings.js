@@ -1,5 +1,7 @@
 import {FileSettingsStore, Settings} from '@mahelbir/settings';
 import {z} from 'zod';
+import {backupsSettingsSchema} from '../features/backups/settings-schema.js';
+import {backupsStateSchema} from '../features/backups/state-schema.js';
 import {updatesSettingsSchema} from '../features/updates/settings-schema.js';
 import {updatesStateSchema} from '../features/updates/state-schema.js';
 import {createLogger} from './logger.js';
@@ -14,10 +16,12 @@ export const settingsSchema = z.object({
     })
     .prefault({}),
   updates: updatesSettingsSchema,
+  backups: backupsSettingsSchema,
 });
 
 export const stateSchema = z.object({
   updates: updatesStateSchema,
+  backups: backupsStateSchema,
 });
 
 function createSettings(name, schema) {

@@ -1,0 +1,14 @@
+{% extends "layouts/app.njk" %}
+{% from "components/ui.njk" import pageHeader, card %}
+{% from "components/resource-list.njk" import search %}
+
+{% block content %}
+{{ pageHeader('Backups', 'Stage finished Coolify backups and consistent SQLite snapshots in one ready folder for your backup tool.') }}
+<div class="flex flex-col gap-4">
+  {% include "pages/backups/overview.njk" %}
+  <div>
+    {{ search(list, '/backups', 'Search by project, resource or container') }}
+    {% include "pages/backups/list.njk" %}
+  </div>
+</div>
+{% endblock %}
