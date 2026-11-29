@@ -1,0 +1,81 @@
+{% from "components/ui.njk" import icon, callout, card, statusBadge, confirmButton, emptyState %}
+
+{% set actionStyles = {allow: 'success', limit: 'warning', deny: 'error', reject: 'error'} %}
+{% set directionLabels = {in: 'in', out: 'out', fwd: 'route'} %}
+{% set gridClass = 'min-w-[760px] grid-cols-[3rem_minmax(9rem,1.3fr)_7.5rem_minmax(9rem,1.2fr)_minmax(6rem,1fr)_6rem]' %}
+
+<div id="firewall-rules">
+  {% if state == 'docker-error' %}
+  {% call callout('danger', 'Docker is unreachable') %}{{ error }}{% endcall %}
+  {% elif state == 'missing' %}
+  {% call callout('warning', 'ufw-manager stopped') %}The ufw-manager container is not running anymore. Start it again and reload this page.{% endcall %}
+  {% else %}
+  {% call card('Rules', 'Numbered as UFW lists them. Route rules filter traffic to published container ports.') %}
+  <div class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-neutral-600 dark:text-fg-dim">
+        <span class="flex items-center gap-2">UFW
+          {% if not firewall %}{{ statusBadge('neutral', 'Unknown') }}
+          {% elif firewall.status == 'active' %}{{ statusBadge('success', 'Active') }}
+          {% elif firewall.status == 'inactive' %}{{ statusBadge('warning', 'Inactive') }}
+          {% else %}{{ statusBadge('neutral', 'Unknown') }}{% endif %}
+        </span>
+        <span class="flex items-center gap-1.5">{{ icon('shield-alert', 'size-3.5') }}SSH port{{ 's' if sshPorts | length > 1 }} <span class="font-mono text-neutral-800 dark:text-fg">{{ sshPorts | join(', ') }}</span></span>
+      </div>
+      <button type="button" class="button" hx-get="/firewall" hx-target="#firewall-rules" hx-swap="outerHTML" hx-disable="this">{{ icon('refresh', 'size-3.5') }}Refresh</button>
+    </div>
+
+    {% if sshErrors | length %}
+    {% call callout('warning', 'Some SSH settings could not be read') %}{{ sshErrors | join('; ') }}. Rules on the ports above stay locked.{% endcall %}
+    {% endif %}
+
+    {% if listError %}
+    {% call callout('danger', 'ufw-manager could not list the rules') %}{{ listError }}{% endcall %}
+    {% else %}
+    {% if firewall.status == 'inactive' %}
+    {% call callout('warning', 'UFW is inactive') %}Rules are saved but not enforced until UFW is enabled on the host. This panel does not turn UFW on or off.{% endcall %}
+    {% endif %}
+
+    {% if firewall.rules | length %}
+    <div class="data-table -mx-4 -mb-4 border-t border-neutral-200 dark:border-white/[0.06]">
+      <div class="data-table-header rounded-none! {{ gridClass }}">
+        <span>#</span>
+        <span>To</span>
+        <span>Action</span>
+        <span>From</span>
+        <span>Comment</span>
+        <span class="text-right">Delete</span>
+      </div>
+      {% for rule in firewall.rules %}
+      <div class="data-table-row border-b border-neutral-200 last:border-b-0 dark:border-white/[0.07] {{ gridClass }}">
+        <span class="text-[12px] text-neutral-500 tabular-nums dark:text-fg-dim">{{ rule.number }}</span>
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="truncate font-mono text-[12px] text-black dark:text-fg" title="{{ rule.to }}">{{ rule.to }}</span>
+          {% if rule.isV6 %}<span class="badge-dashboard shrink-0 text-[10px]">IPv6</span>{% endif %}
+        </span>
+        <span>{{ statusBadge(actionStyles[rule.action], (rule.action | capitalize) + ' ' + directionLabels[rule.direction]) }}</span>
+        <span class="truncate font-mono text-[12px] text-neutral-700 dark:text-fg" title="{{ rule.from }}">{{ rule.from }}</span>
+        <span class="truncate text-[12px] text-neutral-500 dark:text-fg-dim" title="{{ rule.comment }}">{{ rule.comment }}</span>
+        <span class="flex justify-end">
+          {% if rule.isLocked %}
+          <span class="inline-flex items-center gap-1 text-[12px] text-neutral-500 dark:text-fg-dim" title="This rule covers SSH. It stays to keep you from losing access to the server.">{{ icon('shield-star', 'size-3.5') }}Locked</span>
+          {% else %}
+          {{ confirmButton('Delete', 'Delete rule ' ~ rule.number ~ '?', 'UFW removes "' ~ rule.signature ~ '". The rules after it move up by one.', {
+            'hx-post': '/firewall/rules/delete',
+            'hx-vals': {number: rule.number, signature: rule.signature} | dump,
+            'hx-target': '#firewall-rules',
+            'hx-swap': 'outerHTML'
+          }, 'Delete') }}
+          {% endif %}
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    {{ emptyState('No rules yet', 'Add a rule below or start from a template.', 'shield-alert') }}
+    {% endif %}
+    {% endif %}
+  </div>
+  {% endcall %}
+  {% endif %}
+</div>

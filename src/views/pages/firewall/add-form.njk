@@ -1,0 +1,75 @@
+{% from "components/ui.njk" import card, field %}
+
+{% set actionOptions = [
+  {value: 'allow', label: 'Allow'},
+  {value: 'deny', label: 'Deny'},
+  {value: 'reject', label: 'Reject'},
+  {value: 'limit', label: 'Limit'}
+] %}
+{% set protocolOptions = [
+  {value: 'tcp', label: 'TCP'},
+  {value: 'udp', label: 'UDP'},
+  {value: 'any', label: 'Any'}
+] %}
+
+{% call card('Add rule', 'ufw-manager adds it in route mode. Deny and reject rules on the SSH port are refused; use limit there.') %}
+<form id="firewall-add-form" class="flex flex-col gap-4"
+  x-data="{
+    action: 'allow', port: '', protocol: 'tcp', source: '', comment: '',
+    apply(template) {
+      this.action = template.action;
+      this.port = template.port;
+      this.source = template.source;
+      if (template.protocol) { this.protocol = template.protocol; }
+      this.comment = template.name;
+      this.$nextTick(() => (template.port === '' ? this.$refs.port : this.$refs.source).focus());
+    }
+  }"
+  @htmx:after:request="if ($event.detail.ctx.sourceElement === $el && $event.detail.ctx.response?.status < 400) { port = ''; source = ''; comment = ''; }"
+  hx-post="/firewall/rules" hx-target="#firewall-rules" hx-swap="outerHTML" hx-disable="find button[type=submit]">
+
+  {% if templates | length %}
+  <div class="flex flex-col gap-1.5">
+    <span class="text-[12px] font-medium text-neutral-700 dark:text-fg">Templates</span>
+    <div class="flex flex-wrap gap-2">
+      {% for template in templates %}
+      <button type="button" class="button" data-template="{{ template | dump }}" @click="apply(JSON.parse($el.dataset.template))"
+        title="{{ template.action | capitalize }} {{ template.port or 'a port' }}/{{ template.protocol or 'protocol' }} from {{ template.source or 'an address you enter' }} ({{ template.tree }})">
+        {{ template.name }}
+        <span class="font-mono text-[11px] text-neutral-500 dark:text-fg-faint">{{ template.port or '?' }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    <p class="text-[11px] text-neutral-500 dark:text-fg-faint">From ufw-manager's default and custom template folders. A template fills the form; placeholders stay empty for you to fill.</p>
+  </div>
+  {% elif templatesError %}
+  <p class="text-[12px] text-neutral-500 dark:text-fg-dim">Templates could not be read: {{ templatesError }}</p>
+  {% endif %}
+
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[9rem_minmax(0,1fr)_8rem_minmax(0,1.3fr)_minmax(0,1fr)]">
+    {% call field('rule-action', 'Action') %}
+    <select id="rule-action" name="action" class="select w-full" x-model="action">
+      {% for option in actionOptions %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
+    </select>
+    {% endcall %}
+    {% call field('rule-port', 'Port', 'One port, a range like 5000:5010 or a list like 80,443.') %}
+    <input id="rule-port" name="port" class="input w-full font-mono" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="5432" x-model="port" x-ref="port">
+    {% endcall %}
+    {% call field('rule-protocol', 'Protocol', 'Ranges and lists need TCP or UDP.') %}
+    <select id="rule-protocol" name="protocol" class="select w-full" x-model="protocol">
+      {% for option in protocolOptions %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
+    </select>
+    {% endcall %}
+    {% call field('rule-source', 'Source', 'Empty means any. An IPv4 or IPv6 address or CIDR.') %}
+    <input id="rule-source" name="source" class="input w-full font-mono" maxlength="64" autocomplete="off" spellcheck="false" placeholder="any" x-model="source" x-ref="source">
+    {% endcall %}
+    {% call field('rule-comment', 'Comment', 'Optional.') %}
+    <input id="rule-comment" name="comment" class="input w-full" maxlength="64" autocomplete="off" placeholder="office-db" x-model="comment">
+    {% endcall %}
+  </div>
+
+  <div>
+    <button type="submit" class="button button-highlighted">Add rule</button>
+  </div>
+</form>
+{% endcall %}

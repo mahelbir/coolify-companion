@@ -1,0 +1,19 @@
+{% extends "layouts/app.njk" %}
+{% from "components/ui.njk" import pageHeader, callout %}
+
+{% block content %}
+{{ pageHeader('Firewall', 'UFW rules on this server, managed through ufw-manager.') }}
+{% if state == 'docker-error' %}
+{% call callout('danger', 'Docker is unreachable') %}Coolify Companion could not list containers: {{ error }}{% endcall %}
+{% elif state == 'missing' %}
+{% call callout('info', 'ufw-manager is required') %}
+<p>This page drives ufw-manager, a small container that manages UFW on the host. No running container from the <code class="font-mono">{{ ufwManagerImage }}</code> image was found. A fork runs under its own image name: set it in <code class="font-mono">UFW_MANAGER_IMAGE</code>.</p>
+<p class="mt-2">Follow the <a href="{{ ufwManagerUrl }}#readme" target="_blank" rel="noopener" class="underline underline-offset-2">ufw-manager README</a> to set up UFW, ufw-docker and ufw-manager, then reload this page.</p>
+{% endcall %}
+{% else %}
+<div class="flex flex-col gap-4">
+  {% include "pages/firewall/rules.njk" %}
+  {% include "pages/firewall/add-form.njk" %}
+</div>
+{% endif %}
+{% endblock %}
