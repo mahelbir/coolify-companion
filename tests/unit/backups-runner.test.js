@@ -324,6 +324,42 @@ describe('backups run', () => {
     expect(snapshotNames('/data/app/new.db')).toHaveLength(2);
   });
 
+  it('rescans a resource with nothing to snapshot once per interval', async () => {
+    createSqliteFile('/data/app/app.db');
+    const runner = createRunner({
+      settings: {
+        resources: {
+          [RESOURCE]: {
+            isEnabled: true,
+            interval: '1h',
+            excludedDatabases: ['/data/app/app.db'],
+          },
+          empty: {isEnabled: true, interval: '1h'},
+        },
+      },
+      containers: [
+        container(WEB, ['/data/app']),
+        container('empty/web', ['/data/none']),
+      ],
+    });
+    await runner.run();
+    expect(store.resources[RESOURCE].scannedAt).toBe(NOW_MS);
+    expect(store.resources.empty.scannedAt).toBe(NOW_MS);
+
+    clock += 5 * 60 * 1000;
+    store.lastFinishedAt = clock - 60 * 1000;
+    await runner.run();
+    expect(store.resources[RESOURCE].scannedAt).toBe(NOW_MS);
+    expect(store.resources.empty.scannedAt).toBe(NOW_MS);
+
+    clock += 60 * 60 * 1000;
+    store.lastFinishedAt = clock - 60 * 1000;
+    await runner.run();
+    expect(store.resources[RESOURCE].scannedAt).toBe(clock);
+    expect(store.resources.empty.scannedAt).toBe(clock);
+    expect(snapshotNames('/data/app/app.db')).toEqual([]);
+  });
+
   it('leaves a sqlite folder with foreign files alone', async () => {
     createSqliteFile('/data/app/app.db');
     mkdirSync(local(`${READY}/sqlite/data/app/app.db`), {recursive: true});

@@ -27,6 +27,7 @@ import {
 } from './sqlite-discovery.js';
 import {
   deleteExpiredSnapshots,
+  DUE_TOLERANCE_S,
   getNewestSnapshotEpoch,
   isSnapshotDue,
   takeSnapshot,
@@ -285,8 +286,12 @@ export function createBackupsRunner(deps) {
     }
   }
 
-  async function needsDiscovery(context, savedPaths, intervalS) {
-    if (context.isForced || savedPaths.length === 0) {
+  async function needsDiscovery(context, {savedPaths, scannedAt, intervalS}) {
+    if (context.isForced || scannedAt === null) {
+      return true;
+    }
+    const scanAgeS = context.nowS - Math.floor(scannedAt / 1000);
+    if (scanAgeS + DUE_TOLERANCE_S >= intervalS) {
       return true;
     }
     const dues = await Promise.all(
@@ -324,10 +329,16 @@ export function createBackupsRunner(deps) {
     const excluded = new Set(config.excludedDatabases);
     const isIncluded = databasePath => !excluded.has(databasePath);
     const options = {config, intervalS: toIntervalSeconds(config)};
-    const savedPaths = (context.savedResources[key]?.databases ?? [])
+    const saved = context.savedResources[key];
+    const savedPaths = (saved?.databases ?? [])
       .map(database => database.path)
       .filter(isIncluded);
-    if (!(await needsDiscovery(context, savedPaths, options.intervalS))) {
+    const isDiscoveryDue = await needsDiscovery(context, {
+      savedPaths,
+      scannedAt: saved?.scannedAt ?? null,
+      intervalS: options.intervalS,
+    });
+    if (!isDiscoveryDue) {
       await applySavedRetention(context, savedPaths, options, outcome);
       return outcome;
     }
