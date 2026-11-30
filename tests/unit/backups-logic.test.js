@@ -319,17 +319,24 @@ describe('mount table', () => {
 });
 
 describe('mount sources', () => {
-  it('keeps absolute bind and volume sources only', () => {
-    expect(
-      toMountSources([
-        {Type: 'bind', Source: '/data/app/'},
-        {Type: 'volume', Source: '/var/lib/docker/volumes/x/_data'},
-        {Type: 'tmpfs', Source: ''},
-        {Type: 'npipe', Source: '/pipe'},
-        {Type: 'bind', Source: 'relative'},
-        {Type: 'bind'},
-      ]),
-    ).toEqual(['/data/app', '/var/lib/docker/volumes/x/_data']);
+  const MOUNTS = [
+    {Type: 'bind', Source: '/data/app/'},
+    {Type: 'volume', Source: '/var/lib/docker/volumes/x/_data'},
+    {Type: 'tmpfs', Source: ''},
+    {Type: 'npipe', Source: '/pipe'},
+    {Type: 'bind', Source: 'relative'},
+    {Type: 'bind'},
+  ];
+
+  it('keeps absolute bind sources and leaves volumes out by default', () => {
+    expect(toMountSources(MOUNTS)).toEqual(['/data/app']);
+  });
+
+  it('adds volume sources when volume scans are on', () => {
+    expect(toMountSources(MOUNTS, {isVolumeScanEnabled: true})).toEqual([
+      '/data/app',
+      '/var/lib/docker/volumes/x/_data',
+    ]);
   });
 
   it('never walks the whole host from a root mount', () => {

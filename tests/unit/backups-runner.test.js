@@ -407,6 +407,24 @@ describe('backups run', () => {
     expect(store.services['other/web'].databases).toEqual([]);
   });
 
+  it('looks inside named volumes only when volume scans are on', async () => {
+    createSqliteFile('/var/lib/docker/volumes/app/_data/app.db');
+    const volumeContainer = {
+      ...container(KEY, []),
+      mounts: [{Type: 'volume', Source: '/var/lib/docker/volumes/app/_data'}],
+    };
+    await createRunner({containers: [volumeContainer]}).scan();
+    expect(store.services[KEY].databases).toEqual([]);
+
+    await createRunner({
+      settings: {isVolumeScanEnabled: true},
+      containers: [volumeContainer],
+    }).scan();
+    expect(store.services[KEY].databases).toEqual([
+      '/var/lib/docker/volumes/app/_data/app.db',
+    ]);
+  });
+
   it('scans only the asked service and keeps the others', async () => {
     createSqliteFile('/data/app/app.db');
     const runner = createRunner({

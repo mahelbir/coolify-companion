@@ -55,6 +55,7 @@ const keyField = z
 const settingsBodySchema = z
   .object({
     isCoolifyStagingEnabled: checkboxField,
+    isVolumeScanEnabled: checkboxField,
     readyPath: absolutePathField.transform(normalizeHostPath),
     coolifyBackupsPath: z.string().trim().optional(),
   })

@@ -136,12 +136,13 @@ describe('backups settings', () => {
   it('saves valid folders', async () => {
     const response = await post(
       '/backups/settings',
-      'isCoolifyStagingEnabled=true&readyPath=/srv/ready/&coolifyBackupsPath=/data/coolify/backups',
+      'isCoolifyStagingEnabled=true&isVolumeScanEnabled=true&readyPath=/srv/ready/&coolifyBackupsPath=/data/coolify/backups',
     );
     expect(response.statusCode).toBe(200);
     expect(response.headers['hx-trigger']).toContain('Backup settings saved.');
     expect(await settings.get('backups')).toMatchObject({
       isCoolifyStagingEnabled: true,
+      isVolumeScanEnabled: true,
       readyPath: '/srv/ready',
     });
     const off = await post(
@@ -149,7 +150,10 @@ describe('backups settings', () => {
       'readyPath=/data/backup-ready&coolifyBackupsPath=/data/coolify/backups',
     );
     expect(off.statusCode).toBe(200);
-    expect((await settings.get('backups')).isCoolifyStagingEnabled).toBe(false);
+    expect(await settings.get('backups')).toMatchObject({
+      isCoolifyStagingEnabled: false,
+      isVolumeScanEnabled: false,
+    });
   });
 
   it('refuses relative and nested folders', async () => {

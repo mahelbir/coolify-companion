@@ -26,11 +26,15 @@ test('saves the folders and shows the Coolify field only when copying', async ({
   await expect(coolifyFolder).toBeHidden();
   await copy.check();
   await coolifyFolder.fill(getVolumePath('coolify-backups'));
+  const volumeScan = form.getByRole('checkbox', {name: 'Scan Docker volumes'});
+  await expect(volumeScan).not.toBeChecked();
+  await volumeScan.check();
   await form.getByRole('button', {name: 'Save'}).click();
   await expect(page.getByText('Backup settings saved.')).toBeVisible();
 
   await page.reload();
   await expect(copy).toBeChecked();
+  await expect(volumeScan).toBeChecked();
   await expect(coolifyFolder).toHaveValue(getVolumePath('coolify-backups'));
 });
 

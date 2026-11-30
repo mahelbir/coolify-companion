@@ -16,6 +16,7 @@ export const backupsSettingsSchema = z
     readyPath: absolutePathField.default('/data/backup-ready'),
     coolifyBackupsPath: absolutePathField.default('/data/coolify/backups'),
     isCoolifyStagingEnabled: z.boolean().default(false),
+    isVolumeScanEnabled: z.boolean().default(false),
     services: z.record(z.string(), backupsServiceSchema).prefault({}),
   })
   .prefault({});

@@ -36,7 +36,8 @@ export async function isSqliteFile(localPath) {
   }
 }
 
-const SCANNED_MOUNT_TYPES = new Set(['bind', 'volume']);
+const BIND_MOUNT = 'bind';
+const VOLUME_MOUNT = 'volume';
 const HOST_ROOT_PATH = '/';
 const RUNTIME_DATA_PATHS = Object.freeze([
   '/var/lib/docker/overlay2',
@@ -46,12 +47,14 @@ const RUNTIME_DATA_PATHS = Object.freeze([
   '/var/lib/containerd',
 ]);
 
-export function toMountSources(mounts) {
+export function toMountSources(mounts, {isVolumeScanEnabled = false} = {}) {
+  const scannedTypes = new Set(
+    isVolumeScanEnabled ? [BIND_MOUNT, VOLUME_MOUNT] : [BIND_MOUNT],
+  );
   return mounts
     .filter(
       mount =>
-        SCANNED_MOUNT_TYPES.has(mount?.Type) &&
-        typeof mount.Source === 'string',
+        scannedTypes.has(mount?.Type) && typeof mount.Source === 'string',
     )
     .map(mount => mount.Source)
     .filter(source => path.posix.isAbsolute(source))

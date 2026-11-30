@@ -29,7 +29,7 @@ import {
 export const RUN_TIMEOUT_MS = 30 * 60 * 1000;
 const MAX_STORED_ERRORS = 50;
 
-export function groupServices(containers) {
+export function groupServices(containers, {isVolumeScanEnabled = false} = {}) {
   const groups = new Map();
   for (const container of containers) {
     const group = groups.get(container.key) ?? {
@@ -38,7 +38,9 @@ export function groupServices(containers) {
       sources: [],
     };
     group.containers.push(container);
-    group.sources.push(...toMountSources(container.mounts ?? []));
+    group.sources.push(
+      ...toMountSources(container.mounts ?? [], {isVolumeScanEnabled}),
+    );
     groups.set(container.key, group);
   }
   return groups;
@@ -357,7 +359,7 @@ export function createBackupsRunner(deps) {
     }
     const serviceContext = {
       ...context,
-      groups: groupServices(containers),
+      groups: groupServices(containers, context),
       mountTable,
       seen: new Set(),
       retainedPaths: new Set(),
@@ -421,7 +423,12 @@ export function createBackupsRunner(deps) {
       isWorkReady = false;
       context.runErrors.push(`Work folder not ready: ${describeError(error)}`);
     }
-    const stepContext = {...context, layout, isWorkReady};
+    const stepContext = {
+      ...context,
+      layout,
+      isWorkReady,
+      isVolumeScanEnabled: config.isVolumeScanEnabled,
+    };
     if (isStaging) {
       await stageCoolify(stepContext, coolifyBackupsPath);
     }
@@ -479,7 +486,7 @@ export function createBackupsRunner(deps) {
       deps.readMountTable(),
     ]);
     const {layout} = await resolveLayout(config);
-    const groups = [...groupServices(containers).values()].filter(
+    const groups = [...groupServices(containers, config).values()].filter(
       group => serviceKey === null || group.key === serviceKey,
     );
     if (serviceKey !== null && groups.length === 0) {
