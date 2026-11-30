@@ -45,7 +45,9 @@ user-facing text is English.
   keeps what the user picked. When counts change, the route fires the list's refresh event instead. Unsafe requests
   are sent with keepalive so a save outlives a page change (`public/assets/busy.js`).
 - The look is Coolify's: reuse its utility classes (`button`, `input`, `box`, `menu-item`, `data-table`, …) and
-  copy markup from Coolify views when a component is missing. The stylesheets, fonts and
+  copy markup from Coolify views when a component is missing. Coolify's CSS keys on wrapper classes (layer card,
+  form wrapper, sidebar nav, mobile sheet), so port a component's whole structure, not only its leaf classes. On
+  phones a table row stacks into a card with a label per cell (`mobile-stack` in `src/styles/app.css`). The stylesheets, fonts and
   icons are synced by `scripts/sync-theme.js` from a Coolify tag; never edit the synced files, re-run the script.
   Dark is the default theme.
 

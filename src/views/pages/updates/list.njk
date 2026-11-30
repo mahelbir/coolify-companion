@@ -14,7 +14,7 @@
     <div class="data-table">
       {{ tableHeader() }}
       {% for group in list.groups %}
-      <div x-data="{ isOpen: true }" class="min-w-[920px]">
+      <div x-data="{ isOpen: true }" class="md:min-w-[920px]">
         {% call groupHeader(group) %}
         <button type="button" class="button h-7! text-[11px]!" hx-post="/updates/groups/enabled" hx-target="#resource-list" hx-swap="outerHTML"
           hx-vals="{{ {projectName: group.projectName, environmentName: group.environmentName, isEnabled: 'true'} | dump }}">Enable all</button>

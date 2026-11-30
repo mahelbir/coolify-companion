@@ -110,3 +110,41 @@
     animation: busy-reveal 200ms linear 150ms backwards;
   }
 }
+
+@media (width < 48rem) {
+  .data-table-header.mobile-stack {
+    display: none;
+  }
+
+  .data-table-row.mobile-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.625rem;
+    padding: 0.875rem 1rem;
+    min-height: 0;
+
+    & > * {
+      width: 100%;
+      min-width: 0;
+    }
+
+    & > [data-label] {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    & > [data-label]::before {
+      content: attr(data-label);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1rem;
+      color: var(--coollabs-subtle);
+    }
+
+    & > .mobile-stack-hidden {
+      display: none;
+    }
+  }
+}

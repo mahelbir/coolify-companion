@@ -32,7 +32,7 @@ hx-get="{{ url }}" hx-target="#resource-list" hx-swap="outerHTML" hx-push-url="t
 {% endmacro %}
 
 {% macro groupHeader(group) %}
-<div class="flex items-center justify-between gap-3 border-b border-neutral-200 bg-black/[0.02] px-4 py-2 dark:border-white/[0.08] dark:bg-white/[0.02]">
+<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-neutral-200 bg-black/[0.02] px-4 py-2 dark:border-white/[0.08] dark:bg-white/[0.02]">
   <button type="button" class="flex min-w-0 items-center gap-1.5 text-left text-[12px] font-semibold text-black dark:text-fg" @click="isOpen = !isOpen" :aria-expanded="isOpen">
     {{ icon('chevron-down', 'size-3.5 shrink-0 text-neutral-400 transition-transform dark:text-fg-faint', {':class': "isOpen ? '' : '-rotate-90'"}) }}
     <span class="truncate">{{ group.projectName or 'No project' }}</span>

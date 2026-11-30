@@ -1,6 +1,6 @@
 {% from "components/ui.njk" import checkbox, icon %}
 {% from "pages/backups/grid.njk" import rowGrid %}
-<form id="{{ row.domId }}" class="data-table-row {{ rowGrid }} border-b border-neutral-200 text-[12px] last:border-b-0 dark:border-white/[0.08]"
+<form id="{{ row.domId }}" class="data-table-row mobile-stack {{ rowGrid }} border-b border-neutral-200 text-[12px] last:border-b-0 dark:border-white/[0.08]"
   hx-post="/backups/resources" hx-trigger="change" hx-sync="queue last" hx-swap="none">
   <input type="hidden" name="key" value="{{ row.key }}">
   <div class="min-w-0">
@@ -14,12 +14,12 @@
     {% if row.serviceLabel %}<span class="block truncate text-[11px] text-neutral-500 dark:text-fg-faint" title="{{ row.name }}">{{ row.serviceLabel }}</span>{% endif %}
   </div>
   {% set scan = row %}{% include "pages/backups/databases.njk" %}
-  <div>{{ checkbox(row.domId + '-enabled', 'isEnabled', row.settings.isEnabled, '', false, {'aria-label': 'Snapshot ' + row.resourceName}) }}</div>
-  <input name="interval" type="text" required spellcheck="false" autocomplete="off" aria-label="Interval" class="input h-8! w-full font-mono text-[12px]!" value="{{ row.settings.interval }}" title="A duration such as 30m, 1h or 1d">
-  <input name="keepCount" type="number" min="0" step="1" required aria-label="Keep count" class="input h-8! w-full text-[12px]! tabular-nums" value="{{ row.settings.keepCount }}" title="Snapshots to keep, 0 keeps all">
-  <input name="keepDays" type="number" min="0" step="1" required aria-label="Keep days" class="input h-8! w-full text-[12px]! tabular-nums" value="{{ row.settings.keepDays }}" title="Days to keep, 0 keeps all">
-  <div class="min-w-0">{% set status = row %}{% include "pages/backups/snapshot-status.njk" %}</div>
-  <div class="flex justify-end">
+  <div data-label="Enabled">{{ checkbox(row.domId + '-enabled', 'isEnabled', row.settings.isEnabled, '', false, {'aria-label': 'Snapshot ' + row.resourceName}) }}</div>
+  <div data-label="Interval"><input name="interval" type="text" required spellcheck="false" autocomplete="off" aria-label="Interval" class="input h-8! w-full font-mono text-[12px]!" value="{{ row.settings.interval }}" title="A duration such as 30m, 1h or 1d"></div>
+  <div data-label="Keep count"><input name="keepCount" type="number" min="0" step="1" required aria-label="Keep count" class="input h-8! w-full text-[12px]! tabular-nums" value="{{ row.settings.keepCount }}" title="Snapshots to keep, 0 keeps all"></div>
+  <div data-label="Keep days"><input name="keepDays" type="number" min="0" step="1" required aria-label="Keep days" class="input h-8! w-full text-[12px]! tabular-nums" value="{{ row.settings.keepDays }}" title="Days to keep, 0 keeps all"></div>
+  <div class="min-w-0" data-label="Last snapshot">{% set status = row %}{% include "pages/backups/snapshot-status.njk" %}</div>
+  <div class="flex md:justify-end">
     <button type="button" class="button" hx-post="/backups/resources/snapshot" hx-target="#{{ row.domId }}-status" hx-swap="outerHTML">Snapshot now</button>
   </div>
 </form>
