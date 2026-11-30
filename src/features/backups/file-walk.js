@@ -9,9 +9,13 @@ export function toInodeKey(stats) {
   return `${stats.dev}:${stats.ino}`;
 }
 
+export function isVanishedError(error) {
+  return error?.code === 'ENOENT' || error?.code === 'ENOTDIR';
+}
+
 export function lstatOrNull(localPath) {
   return lstat(localPath, {bigint: true}).catch(error => {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+    if (isVanishedError(error)) {
       return null;
     }
     throw error;

@@ -369,6 +369,19 @@ describe('SQLite discovery', () => {
     ]);
   });
 
+  it('skips the image layers Docker and containerd keep', async () => {
+    createSqliteFile('/var/lib/docker/volumes/app/_data/app.db');
+    createSqliteFile('/var/lib/docker/overlay2/abc/diff/layer.db');
+    createSqliteFile(
+      '/var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots/1/fs/layer.db',
+    );
+    const result = await discover(['/var/lib']);
+    expect(result.databases.map(database => database.path)).toEqual([
+      '/var/lib/docker/volumes/app/_data/app.db',
+    ]);
+    expect(result.errors).toEqual([]);
+  });
+
   it('skips virtual filesystems by type', async () => {
     createSqliteFile('/data/app/app.db');
     createSqliteFile('/data/app/proc/fake.db');

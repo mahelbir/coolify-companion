@@ -10,6 +10,8 @@ services:
       context: .
     privileged: true
     pid: host
+    labels:
+      coolify-companion.panel: 'true'
     env_file:
       - path: .env
         required: false

@@ -331,4 +331,14 @@ describe('mount sources', () => {
       ]),
     ).toEqual(['/data/app', '/var/lib/docker/volumes/x/_data']);
   });
+
+  it('never walks the whole host from a root mount', () => {
+    expect(
+      toMountSources([
+        {Type: 'bind', Source: '/'},
+        {Type: 'bind', Source: '//'},
+        {Type: 'bind', Source: '/srv/app'},
+      ]),
+    ).toEqual(['/srv/app']);
+  });
 });

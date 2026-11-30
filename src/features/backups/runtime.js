@@ -10,7 +10,10 @@ import {copyDatabaseInWorker} from './sqlite-snapshot.js';
 export const backupsDeps = {
   fsRoot: HOST_ROOT,
   now: () => Date.now(),
-  listContainers: () => listCoolifyContainers({isAll: true}),
+  listContainers: async () =>
+    (await listCoolifyContainers({isAll: true})).filter(
+      container => !container.isPanel,
+    ),
   listOpenFiles: () => runLsof(),
   readMountTable: () => readHostMountTable(HOST_ROOT),
   copyDatabase: copyDatabaseInWorker,

@@ -17,6 +17,7 @@ export const Label = Object.freeze({
   RESOURCE_NAME: 'coolify.resourceName',
   ENVIRONMENT_NAME: 'coolify.environmentName',
   TYPE: 'coolify.type',
+  IS_PANEL: 'coolify-companion.panel',
 });
 
 export const docker = new Docker();
@@ -43,6 +44,7 @@ function toCoolifyContainer(container) {
     resourceName: labels[Label.RESOURCE_NAME] || service,
     environmentName: labels[Label.ENVIRONMENT_NAME] ?? '',
     type: labels[Label.TYPE] ?? '',
+    isPanel: labels[Label.IS_PANEL] === 'true',
     mounts: container.Mounts ?? [],
     labels,
   };

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import {fileTypeFromBuffer} from 'file-type';
 import {
   describeError,
+  isVanishedError,
   lstatOrNull,
   toInodeKey,
   untilAborted,
@@ -36,6 +37,14 @@ export async function isSqliteFile(localPath) {
 }
 
 const SCANNED_MOUNT_TYPES = new Set(['bind', 'volume']);
+const HOST_ROOT_PATH = '/';
+const RUNTIME_DATA_PATHS = Object.freeze([
+  '/var/lib/docker/overlay2',
+  '/var/lib/docker/image',
+  '/var/lib/docker/containers',
+  '/var/lib/docker/buildkit',
+  '/var/lib/containerd',
+]);
 
 export function toMountSources(mounts) {
   return mounts
@@ -46,7 +55,8 @@ export function toMountSources(mounts) {
     )
     .map(mount => mount.Source)
     .filter(source => path.posix.isAbsolute(source))
-    .map(normalizeHostPath);
+    .map(normalizeHostPath)
+    .filter(source => source !== HOST_ROOT_PATH);
 }
 
 async function loadExcludedKeys(fsRoot, excludedPaths) {
@@ -69,7 +79,9 @@ export async function discoverDatabases({
   mountTable,
   signal,
 }) {
-  const excluded = excludedPaths.map(normalizeHostPath);
+  const excluded = [...excludedPaths, ...RUNTIME_DATA_PATHS].map(
+    normalizeHostPath,
+  );
   const excludedKeys = await loadExcludedKeys(fsRoot, excluded);
   const isExcluded = hostPath =>
     excluded.some(item => isInsidePath(hostPath, item));
@@ -78,7 +90,7 @@ export async function discoverDatabases({
   const found = new Map();
   const errors = [];
   const report = (where, error) => {
-    if (errors.length < MAX_REPORTED_ERRORS) {
+    if (!isVanishedError(error) && errors.length < MAX_REPORTED_ERRORS) {
       errors.push(`Cannot read ${toHost(where)}: ${describeError(error)}`);
     }
   };
