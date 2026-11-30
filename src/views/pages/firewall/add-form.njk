@@ -11,11 +11,20 @@
   {value: 'udp', label: 'UDP'},
   {value: 'any', label: 'Any'}
 ] %}
+{% set sourceShortcuts = [
+  {value: '', label: 'Any'},
+  {value: '0.0.0.0/0', label: 'Any IPv4'},
+  {value: '::/0', label: 'Any IPv6'}
+] %}
 
 {% call card('Add rule', 'ufw-manager adds it in route mode. Deny and reject rules on the SSH port are refused; use limit there.') %}
 <form id="firewall-add-form" class="flex flex-col gap-4"
   x-data="{
     action: 'allow', port: '', protocol: 'tcp', source: '', comment: '',
+    isSource(value) {
+      const source = this.source.trim();
+      return (source === 'any' ? '' : source) === value;
+    },
     apply(template) {
       this.action = template.action;
       this.port = template.port;
@@ -46,7 +55,7 @@
   <p class="text-[12px] text-neutral-500 dark:text-fg-dim">Templates could not be read: {{ templatesError }}</p>
   {% endif %}
 
-  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[9rem_minmax(0,1fr)_8rem_minmax(0,1.3fr)_minmax(0,1fr)]">
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[9rem_10rem_8rem_minmax(0,1.3fr)_minmax(0,1fr)]">
     {% call field('rule-action', 'Action') %}
     <select id="rule-action" name="action" class="select w-full" x-model="action">
       {% for option in actionOptions %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
@@ -60,8 +69,15 @@
       {% for option in protocolOptions %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
     </select>
     {% endcall %}
-    {% call field('rule-source', 'Source', 'Empty means any. An IPv4 or IPv6 address or CIDR.') %}
+    {% call field('rule-source', 'Source', 'An IPv4 or IPv6 address or CIDR. Any adds both an IPv4 and an IPv6 rule.') %}
     <input id="rule-source" name="source" class="input w-full font-mono" maxlength="64" autocomplete="off" spellcheck="false" placeholder="any" x-model="source" x-ref="source">
+    <div class="view-toggle w-fit gap-0.5 p-0.5" role="group" aria-label="Source shortcuts">
+      {% for shortcut in sourceShortcuts %}
+      <button type="button" class="h-6 rounded-md px-2 text-[11px] font-medium transition-colors" @click="source = {{ shortcut.value | dump }}"
+        :class="isSource({{ shortcut.value | dump }}) ? 'control-selected' : 'text-neutral-500 hover:text-black dark:text-fg-dim dark:hover:text-fg'"
+        :aria-pressed="isSource({{ shortcut.value | dump }}).toString()">{{ shortcut.label }}</button>
+      {% endfor %}
+    </div>
     {% endcall %}
     {% call field('rule-comment', 'Comment', 'Optional.') %}
     <input id="rule-comment" name="comment" class="input w-full" maxlength="64" autocomplete="off" placeholder="office-db" x-model="comment">

@@ -118,6 +118,8 @@ describe('firewall page', () => {
     expect(response.body).toContain('Locked');
     expect(response.body).toContain('Active');
     expect(response.body).toContain('data-template=');
+    expect(response.body).toContain('@click="source = &quot;::/0&quot;"');
+    expect(response.body).toContain('@click="source = &quot;0.0.0.0/0&quot;"');
     expect(
       response.body.match(/hx-post="\/firewall\/rules\/delete"/g),
     ).toHaveLength(1);
