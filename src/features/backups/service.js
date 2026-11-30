@@ -26,6 +26,7 @@ export const BACKUP_FILTERS = Object.freeze([
 export const BACKUP_FILTER_KEYS = BACKUP_FILTERS.map(filter => filter.key);
 
 const pendingSnapshots = new Set();
+const pendingScans = new Set();
 let activeScan = null;
 
 export function describeRunActivity(current) {
@@ -78,6 +79,22 @@ export function startScan() {
   return activeScan;
 }
 
+export function startServiceScan(key) {
+  if (activeScan !== null || pendingScans.has(key)) {
+    return null;
+  }
+  pendingScans.add(key);
+  return getBackupsRunner()
+    .scan({serviceKey: key})
+    .catch(async error => {
+      logger.error({err: error}, `SQLite scan of ${key} failed`);
+      await patchBackupsState({
+        services: {[key]: {scanError: describeError(error)}},
+      });
+    })
+    .finally(() => pendingScans.delete(key));
+}
+
 export function startSnapshot(key) {
   if (pendingSnapshots.has(key)) {
     return null;
@@ -111,10 +128,18 @@ function toRow(group, {config, current, links}) {
     name: group.containers.map(container => container.name).join(', '),
     link: links.get(first.project) ?? null,
     settings: getServiceSettings(config.services, group.key),
-    databases: saved?.databases ?? [],
-    scannedAt: saved?.scannedAt ?? null,
+    ...toScanState(group.key, saved),
     lastSnapshot: saved?.lastSnapshot ?? null,
     isSnapshotPending: pendingSnapshots.has(group.key),
+  };
+}
+
+function toScanState(key, saved) {
+  return {
+    databases: saved?.databases ?? [],
+    scannedAt: saved?.scannedAt ?? null,
+    scanError: saved?.scanError ?? '',
+    isScanPending: pendingScans.has(key),
   };
 }
 
@@ -136,6 +161,11 @@ export async function loadBackupRows() {
 export async function loadBackupRow(key) {
   const {rows} = await loadBackupRows();
   return rows.find(row => row.key === key) ?? null;
+}
+
+export async function loadServiceScan(key) {
+  const current = await readBackupsState();
+  return {key, domId: toDomId(key), ...toScanState(key, current.services[key])};
 }
 
 export async function loadServiceStatus(key) {

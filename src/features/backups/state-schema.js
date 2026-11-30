@@ -7,6 +7,7 @@ const timestampField = z.number().nullable().default(null);
 const serviceStateSchema = z.object({
   databases: z.array(z.string()).default([]),
   scannedAt: timestampField,
+  scanError: z.string().default(''),
   lastSnapshot: z
     .object({
       at: z.number(),

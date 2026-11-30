@@ -7,8 +7,10 @@ import {
   isScanning,
   loadBackupRow,
   loadBackupRows,
+  loadServiceScan,
   loadServiceStatus,
   startScan,
+  startServiceScan,
   startSnapshot,
 } from '../../features/backups/service.js';
 import {
@@ -38,6 +40,7 @@ const OVERVIEW = 'pages/backups/overview.njk';
 const SCAN_STATUS = 'pages/backups/scan-status.njk';
 const ROW = 'pages/backups/row.njk';
 const SNAPSHOT_STATUS = 'pages/backups/snapshot-status.njk';
+const SERVICE_SCAN = 'pages/backups/databases.njk';
 const LIST_TARGET = 'resource-list';
 const LIST_REFRESH_EVENT = 'backups-refresh';
 const MAX_KEY_LENGTH = 512;
@@ -178,6 +181,38 @@ export default async function backupsRoutes(fastify) {
         status: await loadServiceStatus(key),
       });
     },
+  );
+
+  fastify.post(
+    '/services/scan',
+    {schema: {body: keyBodySchema}},
+    async (request, reply) => {
+      const {key} = request.body;
+      if ((await loadBackupRow(key)) === null) {
+        return rejectMissing(reply);
+      }
+      const isStarted = startServiceScan(key) !== null;
+      if (isStarted) {
+        reply.toast('success', 'Scan started.');
+      } else {
+        reply.toast(
+          'error',
+          isScanning()
+            ? 'A full scan is running and covers this service.'
+            : 'This service is already being scanned.',
+        );
+      }
+      return reply.viewAsync(SERVICE_SCAN, {scan: await loadServiceScan(key)});
+    },
+  );
+
+  fastify.get(
+    '/services/scan',
+    {schema: {querystring: keyBodySchema}},
+    async (request, reply) =>
+      reply.viewAsync(SERVICE_SCAN, {
+        scan: await loadServiceScan(request.query.key),
+      }),
   );
 
   fastify.get(

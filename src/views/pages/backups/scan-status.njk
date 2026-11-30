@@ -14,5 +14,14 @@
   <button type="button" class="button" hx-post="/backups/scan" hx-target="#scan-status" hx-swap="outerHTML"{% if isScanning %} disabled{% endif %}>
     {{ icon('search', 'size-3.5') }} Scan
   </button>
-  <span class="text-[11px] text-neutral-500 dark:text-fg-faint">Finds SQLite databases in the folders and volumes mounted into every Coolify container. It can take minutes on a big server.</span>
+  <span class="text-[11px] text-neutral-500 dark:text-fg-faint">Finds SQLite databases in the folders and volumes mounted into every Coolify container. It can take minutes on a big server; each row can also scan its own service.</span>
+  {% if not isScanning and backups.scan and backups.scan.error %}
+  {% set scanErrors = backups.scan.error.split('\n') %}
+  <details class="w-full text-[11px]">
+    <summary class="cursor-pointer text-red-700 select-none dark:text-red-300">{{ scanErrors | length }} problem{{ 's' if scanErrors | length > 1 }} found</summary>
+    <ul class="mt-1.5 flex flex-col gap-1 font-mono break-all text-neutral-700 dark:text-fg-dim">
+      {% for error in scanErrors %}<li>{{ error }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
 </div>

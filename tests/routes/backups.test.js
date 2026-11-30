@@ -2,7 +2,15 @@ import {mkdirSync, mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import {cookieNames} from '../setup/cookie-names.js';
 import {createMountTable} from '../../src/features/backups/mount-table.js';
 import {backupsDeps} from '../../src/features/backups/runtime.js';
@@ -280,6 +288,24 @@ describe('backups actions', () => {
     expect(status.statusCode).toBe(200);
     expect(status.body).toContain('Done');
     expect(status.body).not.toContain('hx-trigger="every 2s"');
+  });
+
+  it('scans one service on demand and shows what it found', async () => {
+    const response = await post(
+      '/backups/services/scan',
+      `key=${encodeURIComponent(KEY)}`,
+    );
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['hx-trigger']).toContain('Scan started.');
+    expect(response.body).toContain('Scanning…');
+    expect(response.body).toContain('hx-trigger="every 2s"');
+    await vi.waitFor(async () => {
+      const cell = await app.inject({
+        url: `/backups/services/scan?key=${encodeURIComponent(KEY)}`,
+      });
+      expect(cell.body).toContain('/data/app/app.db');
+      expect(cell.body).not.toContain('hx-trigger="every 2s"');
+    });
   });
 
   it('refuses a malformed service key', async () => {

@@ -1,0 +1,19 @@
+{% from "components/ui.njk" import icon, statusBadge %}
+<div id="{{ scan.domId }}-databases" class="min-w-0"{% if scan.isScanPending %} hx-get="/backups/services/scan" hx-vals='{"key": {{ scan.key | dump }}}' hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  {% if scan.isScanPending %}
+  {{ statusBadge('running', 'Scanning…') }}
+  {% else %}
+  {% if scan.databases.length %}
+  <ul class="flex flex-col gap-0.5 font-mono text-[11px] text-neutral-700 dark:text-fg-dim">
+    {% for database in scan.databases %}<li class="truncate" title="{{ database }}">{{ database }}</li>{% endfor %}
+  </ul>
+  {% elif scan.scannedAt %}
+  <span class="text-neutral-500 dark:text-fg-faint">None found</span>
+  {% else %}
+  <span class="text-neutral-500 dark:text-fg-faint">Not scanned</span>
+  {% endif %}
+  {% if scan.scanError %}<p class="mt-0.5 line-clamp-2 text-[11px] break-all text-red-700 dark:text-red-300" title="{{ scan.scanError }}">{{ scan.scanError }}</p>{% endif %}
+  <button type="button" class="mt-1 flex items-center gap-1 text-[11px] text-neutral-500 hover:text-black hover:underline dark:text-fg-faint dark:hover:text-fg"
+    hx-post="/backups/services/scan" hx-target="#{{ scan.domId }}-databases" hx-swap="outerHTML">{{ icon('search', 'size-3') }}Scan</button>
+  {% endif %}
+</div>

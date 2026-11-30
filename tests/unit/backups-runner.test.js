@@ -406,4 +406,31 @@ describe('backups run', () => {
     });
     expect(store.services['other/web'].databases).toEqual([]);
   });
+
+  it('scans only the asked service and keeps the others', async () => {
+    createSqliteFile('/data/app/app.db');
+    const runner = createRunner({
+      containers: [
+        container(KEY, ['/data/app']),
+        container('other/web', ['/data/none', '/data/gone']),
+      ],
+      resolveHostPath: async hostPath => {
+        if (hostPath === '/data/gone') {
+          throw new Error('Too many levels of symbolic links');
+        }
+        return hostPath;
+      },
+    });
+    await runner.scan({serviceKey: 'other/web'});
+    expect(store.services[KEY]).toBeUndefined();
+    expect(store.services['other/web']).toMatchObject({
+      databases: [],
+      scannedAt: NOW_MS,
+    });
+    expect(store.services['other/web'].scanError).toContain('/data/gone');
+
+    expect(await runner.scan({serviceKey: 'ghost/web'})).toEqual({
+      errors: ['ghost/web: the service is not running'],
+    });
+  });
 });

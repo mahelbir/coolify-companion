@@ -87,6 +87,14 @@ async function prepareWorkDir(fsRoot, layout) {
   }
 }
 
+function toScanRecord(discovery, scannedAt) {
+  return {
+    databases: discovery.databases.map(database => database.path),
+    scannedAt,
+    scanError: discovery.errors.slice(0, MAX_STORED_ERRORS).join('\n'),
+  };
+}
+
 function toIntervalSeconds(config) {
   const intervalMs = toIntervalMs(config.interval);
   if (intervalMs === null) {
@@ -291,12 +299,7 @@ export function createBackupsRunner(deps) {
       ...discovery.errors.map(error => `${key}: ${error}`),
     );
     await patchState({
-      services: {
-        [key]: {
-          databases: discovery.databases.map(database => database.path),
-          scannedAt: nowMs,
-        },
-      },
+      services: {[key]: toScanRecord(discovery, nowMs)},
     });
     if (discovery.databases.length === 0) {
       outcome.errors.push('No SQLite database was found in its mounts');
@@ -469,17 +472,23 @@ export function createBackupsRunner(deps) {
     return {errors: runErrors, isHeld: hold.isHeld, hasGap: hold.hasGap};
   }
 
-  async function scan() {
+  async function scan({serviceKey = null} = {}) {
     const [config, containers, mountTable] = await Promise.all([
       readSettings(),
       deps.listContainers(),
       deps.readMountTable(),
     ]);
     const {layout} = await resolveLayout(config);
+    const groups = [...groupServices(containers).values()].filter(
+      group => serviceKey === null || group.key === serviceKey,
+    );
+    if (serviceKey !== null && groups.length === 0) {
+      return {errors: [`${serviceKey}: the service is not running`]};
+    }
     const timer = startRunTimer(runTimeoutMs);
     const errors = [];
     try {
-      for (const group of groupServices(containers).values()) {
+      for (const group of groups) {
         const discovery = await discoverService(
           group,
           layout,
@@ -488,12 +497,7 @@ export function createBackupsRunner(deps) {
         );
         errors.push(...discovery.errors.map(error => `${group.key}: ${error}`));
         await patchState({
-          services: {
-            [group.key]: {
-              databases: discovery.databases.map(database => database.path),
-              scannedAt: now(),
-            },
-          },
+          services: {[group.key]: toScanRecord(discovery, now())},
         });
       }
     } finally {
