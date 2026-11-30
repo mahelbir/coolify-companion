@@ -9,8 +9,12 @@
   {% endif %}
   {{ filters(list, '/backups') }}
   <section class="rounded-xl border border-neutral-200 bg-white dark:border-white/[0.06] dark:bg-surface">
-    {% if list.total == 0 %}
-    {{ emptyState('No resources', 'No Coolify container matches this view.' if not dockerError else 'The list is empty until Docker answers.', 'database') }}
+    {% if list.total == 0 and dockerError %}
+    {{ emptyState('No resources', 'The list is empty until Docker answers.', 'database') }}
+    {% elif list.total == 0 and list.filter == 'sqlite' and not list.q %}
+    {{ emptyState('No SQLite databases yet', 'Run a scan to find them, or pick All to see every resource.', 'database') }}
+    {% elif list.total == 0 %}
+    {{ emptyState('No resources', 'No Coolify container matches this view.', 'database') }}
     {% else %}
     <div class="data-table">
       <div class="min-w-[64rem]">

@@ -95,8 +95,15 @@ afterAll(async () => {
 });
 
 describe('backups page', () => {
-  it('lists resources with their Coolify link', async () => {
+  it('shows only resources with SQLite until another filter is picked', async () => {
     const response = await app.inject({url: '/backups'});
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('No SQLite databases yet');
+    expect(response.body).toContain('aria-pressed="true">\n    With SQLite');
+  });
+
+  it('lists resources with their Coolify link', async () => {
+    const response = await app.inject({url: '/backups?filter=all'});
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('Ready folder');
     expect(response.body).toContain(
