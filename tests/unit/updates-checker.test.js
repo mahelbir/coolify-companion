@@ -327,7 +327,10 @@ describe('createUpdateChecker', () => {
     });
     await harness.checker.runScheduled();
     expect(harness.deploys).toEqual(['p1']);
-    expect(harness.written.p1.result).toBe(CheckResult.DEPLOY_QUEUED);
+    expect(harness.written.p1).toMatchObject({
+      result: CheckResult.DEPLOY_QUEUED,
+      message: 'p1 queued\npull failed: redis:7',
+    });
   });
 
   it('checks a queued deploy without deploying it again', async () => {

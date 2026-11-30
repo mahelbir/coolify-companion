@@ -194,31 +194,27 @@ export function createUpdateChecker({
         DEPLOY_PENDING_MESSAGE,
       );
     }
+    const pullErrors = describePullErrors(
+      uniqBy(failures, ({reference}) => reference),
+    );
     if (isOutdated) {
+      let result = CheckResult.DEPLOY_QUEUED;
+      let message;
       try {
-        const response = await deployOnce(resource.project);
-        return record(
-          resource.key,
-          at,
-          CheckResult.DEPLOY_QUEUED,
-          toDeployMessage(response),
-        );
+        message = toDeployMessage(await deployOnce(resource.project));
       } catch (error) {
-        return record(
-          resource.key,
-          at,
-          CheckResult.ERROR,
-          `Newer image found, but the deploy failed: ${error.message}`,
-        );
+        result = CheckResult.ERROR;
+        message = `Newer image found, but the deploy failed: ${error.message}`;
       }
-    }
-    if (failures.length > 0) {
       return record(
         resource.key,
         at,
-        CheckResult.ERROR,
-        describePullErrors(uniqBy(failures, ({reference}) => reference)),
+        result,
+        [message, pullErrors].filter(Boolean).join('\n'),
       );
+    }
+    if (failures.length > 0) {
+      return record(resource.key, at, CheckResult.ERROR, pullErrors);
     }
     return record(resource.key, at, CheckResult.UP_TO_DATE);
   }
