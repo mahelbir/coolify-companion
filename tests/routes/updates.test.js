@@ -71,12 +71,15 @@ describe('GET /updates', () => {
     expect(response.statusCode).toBe(200);
   });
 
-  it('renders nothing for a row that is not running', async () => {
+  it('renders nothing for a row that is not running and refreshes the list', async () => {
     const response = await app.inject({
       url: '/updates/resources/row?key=missing',
     });
     expect(response.statusCode).toBe(200);
     expect(response.body.trim()).toBe('');
+    expect(JSON.parse(response.headers['hx-trigger'])).toEqual({
+      'updates-refresh': true,
+    });
   });
 });
 

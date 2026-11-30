@@ -15,6 +15,19 @@ const NOT_RUNNING_MESSAGE = 'The resource is not running.';
 const NOTHING_TO_CHECK_MESSAGE =
   'No image of this resource can be checked: each one is built locally or left out.';
 const PULL_REQUEST_ID_LABEL = 'coolify.pullRequestId';
+const IMAGE_ID_PATTERN = /^sha256:[0-9a-f]{64}$/;
+
+export async function withConfiguredImages(containers, readConfiguredImage) {
+  return Promise.all(
+    containers.map(async container => {
+      if (!IMAGE_ID_PATTERN.test(container.image)) {
+        return container;
+      }
+      const image = await readConfiguredImage(container.id);
+      return image ? {...container, image} : container;
+    }),
+  );
+}
 
 export function isPreviewContainer(container) {
   return Number(container.labels?.[PULL_REQUEST_ID_LABEL] || 0) !== 0;

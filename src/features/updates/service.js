@@ -12,7 +12,11 @@ import {
   settings,
   state,
 } from '../../lib/settings.js';
-import {createUpdateChecker, PULL_LIMIT} from './checker.js';
+import {
+  createUpdateChecker,
+  PULL_LIMIT,
+  withConfiguredImages,
+} from './checker.js';
 import {createImagePuller, listRepoDigests} from './images.js';
 import {readDockerConfig} from './registry-auth.js';
 import {buildUpdateRows} from './rows.js';
@@ -25,6 +29,16 @@ const puller = createImagePuller({
   readDockerConfig,
 });
 
+async function readConfiguredImage(id) {
+  return (await inspectContainer(id))?.Config?.Image;
+}
+
+async function listUpdateContainers() {
+  return withConfiguredImages(await listCoolifyContainers(), id =>
+    readConfiguredImage(id).catch(() => null),
+  );
+}
+
 async function readResources() {
   return (await settings.get('updates.resources')) ?? {};
 }
@@ -34,9 +48,9 @@ async function readRecords() {
 }
 
 export const updateChecker = createUpdateChecker({
-  listContainers: () => listCoolifyContainers(),
+  listContainers: listUpdateContainers,
   readRepoDigests: () => listRepoDigests(docker),
-  readConfiguredImage: async id => (await inspectContainer(id))?.Config?.Image,
+  readConfiguredImage,
   pullImage: reference => puller.pull(reference),
   deploy,
   verifyToken: () => verifyToken(),
@@ -66,7 +80,7 @@ async function readImageDigests(imageIds) {
 
 async function readContainers() {
   try {
-    return {containers: await listCoolifyContainers(), dockerError: null};
+    return {containers: await listUpdateContainers(), dockerError: null};
   } catch (error) {
     return {
       containers: [],

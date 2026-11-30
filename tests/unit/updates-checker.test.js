@@ -5,6 +5,7 @@ import {
   createUpdateChecker,
   isPreviewContainer,
   selectDueResources,
+  withConfiguredImages,
 } from '../../src/features/updates/checker.js';
 import {CheckResult} from '../../src/features/updates/state-schema.js';
 
@@ -208,6 +209,28 @@ describe('collectResources', () => {
       service: 'web',
       imageIds: ['sha256:a', 'sha256:b'],
     });
+  });
+});
+
+describe('withConfiguredImages', () => {
+  it('names an image shown by its id after its tag moved', async () => {
+    const moved = {id: 'c1', image: `sha256:${'a'.repeat(64)}`};
+    const named = {id: 'c2', image: 'web:1'};
+    const unknown = {id: 'c3', image: `sha256:${'b'.repeat(64)}`};
+    const reads = [];
+    const containers = await withConfiguredImages(
+      [moved, named, unknown],
+      async id => {
+        reads.push(id);
+        return id === 'c1' ? 'ghcr.io/org/web:latest' : null;
+      },
+    );
+    expect(containers.map(container => container.image)).toEqual([
+      'ghcr.io/org/web:latest',
+      'web:1',
+      unknown.image,
+    ]);
+    expect(reads).toEqual(['c1', 'c3']);
   });
 });
 

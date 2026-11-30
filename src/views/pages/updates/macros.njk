@@ -13,10 +13,10 @@
 </div>
 {% endmacro %}
 
-{% macro imageLabel(image) %}
+{% macro imageLabel(image, hasSeveralImages) %}
 <div class="min-w-0">
   {{ middleTruncate(image.image, 'font-mono text-[11px] text-neutral-600 dark:text-fg-dim') }}
-  <div class="truncate text-[11px] text-neutral-500 dark:text-fg-faint">{{ image.services | join(', ') }}{% if image.isLocked %} · built locally{% endif %}</div>
+  {% if hasSeveralImages %}<div class="truncate text-[11px] text-neutral-500 dark:text-fg-faint">{{ image.services | join(', ') }}{% if image.isLocked %} · built locally{% endif %}</div>{% endif %}
 </div>
 {% endmacro %}
 
@@ -28,13 +28,13 @@
   <div class="flex min-w-0 items-start gap-2" title="{{ 'Built locally: the image cannot be pulled' if image.isLocked else '' }}">
     {% if not image.isLocked %}{% for service in image.services %}<input type="hidden" name="shownServices" value="{{ service }}">{% endfor %}{% endif %}
     {{ checkbox(row.id + '-image-' + loop.index, 'services', image.isIncluded and not image.isLocked, '', image.isLocked, {'aria-label': 'Check ' + image.image}, image.services | join(',')) }}
-    {{ imageLabel(image) }}
+    {{ imageLabel(image, row.images.length > 1) }}
   </div>
   {% endfor %}
 </form>
 {% else %}
 <div class="flex min-w-0 flex-col gap-1.5">
-  {% for image in row.images %}{{ imageLabel(image) }}{% endfor %}
+  {% for image in row.images %}{{ imageLabel(image, row.images.length > 1) }}{% endfor %}
 </div>
 {% endif %}
 {% endmacro %}

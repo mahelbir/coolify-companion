@@ -123,8 +123,13 @@ export default async function updatesRoutes(fastify) {
   fastify.get(
     '/resources/row',
     {schema: {querystring: keyBodySchema}},
-    async (request, reply) =>
-      reply.page(ROW_TEMPLATE, {row: await findRow(request.query.key)}),
+    async (request, reply) => {
+      const row = await findRow(request.query.key);
+      if (!row?.isChecking) {
+        reply.trigger(LIST_REFRESH_EVENT);
+      }
+      return reply.page(ROW_TEMPLATE, {row});
+    },
   );
 
   fastify.post(
