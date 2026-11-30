@@ -9,6 +9,30 @@
 {% endmacro %}
 
 {% block body %}
+{% set toastStack %}{
+  toasts: [],
+  add(detail) {
+    this.toasts.unshift({id: `toast-${Math.random().toString(16).slice(2)}`, isVisible: false, timeout: null, ...detail});
+    this.toasts.splice(4).forEach(item => clearTimeout(item.timeout));
+    const toast = this.toasts[0];
+    this.$nextTick(() => {
+      toast.isVisible = true;
+      this.schedule(toast, 4000);
+    });
+  },
+  schedule(toast, delay) {
+    clearTimeout(toast.timeout);
+    toast.timeout = setTimeout(() => this.remove(toast), delay);
+  },
+  pause(toast) {
+    clearTimeout(toast.timeout);
+  },
+  remove(toast) {
+    toast.isVisible = false;
+    clearTimeout(toast.timeout);
+    setTimeout(() => (this.toasts = this.toasts.filter(item => item.id !== toast.id)), 150);
+  }
+}{% endset %}
 <div x-data="{ isMenuOpen: false }" class="app-shell">
   <header class="app-topbar fixed inset-x-0 top-0 z-50 hidden h-12 items-center bg-white/95 backdrop-blur lg:flex dark:bg-panel/95">
     <div class="app-topbar-brand flex h-full w-56 shrink-0 items-center border-r border-black/[0.06] bg-neutral-50 px-4 dark:border-white/[0.04] dark:bg-app">{{ brand() }}</div>
@@ -59,14 +83,29 @@
     </div>
   </main>
 
-  <div x-data="{ toasts: [] }" @toast.window="const toast = {id: Date.now() + Math.random(), ...$event.detail}; toasts.push(toast); setTimeout(() => toasts = toasts.filter(item => item.id !== toast.id), 5000)"
-    class="pointer-events-none fixed right-4 bottom-4 z-[110] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2" aria-live="polite">
+  <ul x-data="{{ toastStack }}" @toast.window="add($event.detail)" aria-live="polite"
+    class="fixed right-4 bottom-4 z-9999 flex w-[calc(100%-2rem)] flex-col-reverse gap-2.5 sm:max-w-[26rem]">
     <template x-for="toast in toasts" :key="toast.id">
-      <div x-transition class="pointer-events-auto rounded-lg border bg-white px-3 py-2.5 text-[12px] shadow-lg dark:bg-raised"
-        :class="toast.type === 'error' ? 'border-red-300/60 text-red-700 dark:border-red-500/30 dark:text-red-300' : 'border-neutral-200 text-neutral-700 dark:border-white/[0.08] dark:text-fg'">
-        <span x-text="toast.message"></span>
-      </div>
+      <li x-show="toast.isVisible" @mouseenter="pause(toast)" @mouseleave="schedule(toast, 2000)"
+        x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-y-2 opacity-0" x-transition:enter-end="translate-y-0 opacity-100"
+        x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-y-0 opacity-100" x-transition:leave-end="translate-y-1 opacity-0"
+        class="surface-popover toast-card group relative flex w-full items-start rounded-lg p-3.5 pr-20">
+        <div class="flex min-w-0 items-start gap-3">
+          <div class="toast-icon flex size-8 shrink-0 items-center justify-center rounded-lg"
+            :class="toast.type === 'error' ? 'bg-red-100 text-red-700 dark:bg-red-500/10 dark:text-red-400' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'">
+            {{ icon('check-circle', 'size-4', {'x-show': "toast.type !== 'error'"}) }}
+            {{ icon('alert-circle', 'size-4', {'x-show': "toast.type === 'error'"}) }}
+          </div>
+          <div class="min-w-0 flex-1 pt-0.5">
+            <p class="text-sm leading-5 font-semibold break-words text-neutral-950 dark:text-fg" x-text="toast.message"></p>
+          </div>
+        </div>
+        <button type="button" @click="remove(toast)" aria-label="Dismiss"
+          class="absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-black/5 hover:text-neutral-700 dark:text-fg-faint dark:hover:bg-white/[0.06] dark:hover:text-fg">
+          {{ icon('x', 'size-3.5') }}
+        </button>
+      </li>
     </template>
-  </div>
+  </ul>
 </div>
 {% endblock %}
