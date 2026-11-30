@@ -258,6 +258,7 @@
 
 # Tests / coverage / caches
 **/coverage
+**/test-results
 **/.nyc_output
 **/htmlcov
 **/.cache

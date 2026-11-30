@@ -1,0 +1,2 @@
+22/tcp|ALLOW IN|Anywhere|
+5432/tcp|ALLOW FWD|10.0.0.0/24|office-db

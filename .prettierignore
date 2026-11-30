@@ -7,5 +7,6 @@ pnpm-lock.yaml
 .superpowers
 data
 public
+test-results
 src/styles/coolify
 src/views/vendor

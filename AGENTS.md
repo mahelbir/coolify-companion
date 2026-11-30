@@ -83,4 +83,10 @@ user-facing text is English.
 ## Tests
 
 Vitest; `tests/unit/` for pure logic, `tests/routes/` for routes through `fastify.inject`. Docker, Coolify and the
-host are faked at the module boundary. No end-to-end browser tests.
+host are faked at the module boundary.
+
+`tests/e2e/` holds Playwright tests against the real image on the local Docker daemon. Each run builds a disposable
+stack from `tests/e2e/stack.js` and `tests/e2e/compose.yaml`, which extends the root compose service: a fake Coolify
+API, a fake ufw-manager, a local registry whose tag moves to make an image outdated, and labelled containers that pose
+as Coolify resources. It removes every container, volume and built image it made, so a run starts from the same state
+and leaves nothing behind. Never point it at a Docker host that runs a real Coolify.

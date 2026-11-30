@@ -39,7 +39,9 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm test` runs the tests, `pnpm lint` checks the code and `pnpm build` builds the stylesheet. `pnpm sync:theme`
+`pnpm test` runs the tests, `pnpm lint` checks the code and `pnpm build` builds the stylesheet. `pnpm test:e2e` runs
+the browser tests against a throwaway Docker stack; it needs Docker and a one-time
+`pnpm exec playwright install chromium`. `pnpm sync:theme`
 copies the stylesheets, fonts and icons from a Coolify release tag in a local `.reference/coolify` checkout.
 
 ## Support

@@ -14,6 +14,7 @@ export default [
     ignores: [
       '**/node_modules/**',
       '**/coverage/**',
+      'test-results/**',
       'data/**',
       'public/**',
       '.reference/**',
@@ -89,6 +90,10 @@ export default [
     },
   },
   {
+    files: ['tests/e2e/**'],
+    languageOptions: {globals: {...globals.node, ...globals.browser}},
+  },
+  {
     files: ['src/**', 'scripts/**', 'tests/**'],
     ignores: ['src/routes/**'],
     rules: {
@@ -96,7 +101,13 @@ export default [
     },
   },
   {
-    files: ['src/app.js', 'src/plugins/**', 'src/routes/**', '*.config.js'],
+    files: [
+      'src/app.js',
+      'src/plugins/**',
+      'src/routes/**',
+      '*.config.js',
+      'tests/e2e/global-setup.js',
+    ],
     rules: {'import-x/no-default-export': 'off'},
   },
 ];

@@ -1,0 +1,71 @@
+#!/bin/sh
+STATE=/state/rules.txt
+
+render() {
+  printf 'Status: active\n\n     To                         Action      From\n     --                         ------      ----\n'
+  n=0
+  while IFS='|' read -r to action from comment; do
+    [ -z "$to" ] && continue
+    n=$((n + 1))
+    line=$(printf '[%2d] %-26s %-11s %s' "$n" "$to" "$action" "$from")
+    if [ -n "$comment" ]; then
+      line=$(printf '%-62s # %s' "$line" "$comment")
+    fi
+    printf '%s\n' "$line"
+  done < "$STATE"
+}
+
+delete_rule() {
+  total=$(grep -c . "$STATE")
+  if [ "$1" -lt 1 ] || [ "$1" -gt "$total" ]; then
+    echo "ERROR: Could not find rule '$1'" >&2
+    exit 1
+  fi
+  sed -i "${1}d" "$STATE"
+  echo "Rule deleted"
+}
+
+add_rule() {
+  action=$1
+  shift
+  proto=""
+  from="Anywhere"
+  port=""
+  comment=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      proto) proto=$2; shift 2 ;;
+      from) from=$2; shift 2 ;;
+      to) shift 2 ;;
+      port) port=$2; shift 2 ;;
+      comment) comment=$2; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  to=$port
+  [ -n "$proto" ] && to="$port/$proto"
+  [ "$from" = any ] && from=Anywhere
+  act="$(echo "$action" | tr a-z A-Z) FWD"
+  if grep -q "^$to|$act|$from|" "$STATE"; then
+    echo "Skipping adding existing rule"
+    exit 0
+  fi
+  printf '%s|%s|%s|%s\n' "$to" "$act" "$from" "$comment" >> "$STATE"
+  echo "Rule added"
+}
+
+case "$1" in
+  list) render ;;
+  --force)
+    if [ "$2" != delete ]; then
+      echo "ERROR: Invalid syntax" >&2
+      exit 1
+    fi
+    delete_rule "$3"
+    ;;
+  allow|deny|reject|limit) add_rule "$@" ;;
+  *)
+    echo "ERROR: Invalid syntax" >&2
+    exit 1
+    ;;
+esac
