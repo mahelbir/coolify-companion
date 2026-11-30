@@ -76,12 +76,16 @@
   success: 'bg-emerald-500',
   warning: 'bg-warning',
   error: 'bg-red-500',
-  running: 'bg-coollabs dark:bg-brand-light animate-pulse'
+  running: 'bg-coollabs dark:bg-brand-light'
 } %}
 
-{% macro statusBadge(type, label, title='') %}
-<span class="inline-flex max-w-full items-center gap-1.5 text-[12px] whitespace-nowrap text-neutral-700 dark:text-fg"{% if title %} title="{{ title }}"{% endif %}>
-  <span class="size-1.5 shrink-0 rounded-full {{ statusDots[type] or statusDots.neutral }}" aria-hidden="true"></span>
+{% macro statusBadge(type, label, title='', size='md') %}
+{% set dot = statusDots[type] or statusDots.neutral %}
+<span class="inline-flex max-w-full items-center whitespace-nowrap text-neutral-700 dark:text-fg {{ 'gap-1 text-[11px]' if size == 'sm' else 'gap-1.5 text-[13px]' }}"{% if title %} title="{{ title }}"{% endif %}>
+  <span class="relative flex size-1.5 shrink-0" aria-hidden="true">
+    {% if type == 'running' %}<span class="absolute inline-flex size-full rounded-full opacity-75 motion-safe:animate-ping {{ dot }}"></span>{% endif %}
+    <span class="relative inline-flex size-1.5 rounded-full {{ dot }}"></span>
+  </span>
   <span class="truncate">{{ label }}</span>
 </span>
 {% endmacro %}
@@ -120,24 +124,27 @@
 </div>
 {% endmacro %}
 
-{% macro card(title='', description='', class='') %}
-<section class="rounded-xl border border-neutral-200 bg-white dark:border-white/[0.06] dark:bg-surface {{ class }}">
-  {% if title %}
-  <header class="border-b border-neutral-200 px-4 py-3 dark:border-white/[0.06]">
-    <h2 class="text-[14px]! leading-5! font-semibold! text-black dark:text-fg">{{ title }}</h2>
-    {% if description %}<p class="mt-0.5 text-[12px] text-neutral-500 dark:text-fg-dim">{{ description }}</p>{% endif %}
-  </header>
-  {% endif %}
-  <div class="p-4">{{ caller() if caller }}</div>
+{% macro card(title, description='', isFlush=false, actions='') %}
+<section class="application-settings-section{{ ' overflow-hidden' if isFlush }}">
+  <div class="application-settings-section-header">
+    <div class="min-w-0">
+      <h2>{{ title }}</h2>
+      {% if description %}<p>{{ description }}</p>{% endif %}
+    </div>
+    {% if actions %}<div class="flex max-w-full min-w-0 flex-wrap items-center gap-2">{{ actions | safe }}</div>{% endif %}
+  </div>
+  <div class="application-settings-section-body{{ ' is-flush' if isFlush }}">{{ caller() if caller }}</div>
 </section>
 {% endmacro %}
 
 {% macro emptyState(title, description='', iconName='info-circle') %}
-<div class="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
-  <span class="flex size-10 items-center justify-center rounded-full bg-neutral-100 text-neutral-500 dark:bg-white/[0.05] dark:text-fg-dim">{{ icon(iconName, 'size-5') }}</span>
-  <p class="text-[13px] font-medium text-black dark:text-fg">{{ title }}</p>
-  {% if description %}<p class="max-w-sm text-[12px] text-neutral-500 dark:text-fg-dim">{{ description }}</p>{% endif %}
-  {% if caller %}<div class="mt-2">{{ caller() }}</div>{% endif %}
+<div class="empty-state w-full">
+  <div class="empty-state-well min-h-40">
+    <div class="mb-4 flex size-11 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-400 shadow-sm dark:border-white/[0.08] dark:bg-white/[0.035] dark:text-fg-faint">{{ icon(iconName, 'size-5') }}</div>
+    <h2 class="empty-state-title">{{ title }}</h2>
+    {% if description %}<p class="empty-state-description text-[13px]">{{ description }}</p>{% endif %}
+    {% if caller %}<div class="mt-4 flex flex-wrap items-center justify-center gap-2">{{ caller() }}</div>{% endif %}
+  </div>
 </div>
 {% endmacro %}
 

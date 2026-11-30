@@ -1,9 +1,9 @@
-{% from "components/ui.njk" import emptyState %}
+{% from "components/ui.njk" import card, emptyState %}
 {% from "components/resource-list.njk" import filters, groupHeader, pager, listInclude %}
 {% from "pages/updates/macros.njk" import tableHeader, updateRow %}
-<div id="resource-list" class="flex flex-col gap-3" hx-get="{{ listUrl }}" hx-trigger="updates-refresh from:body" hx-target="this" hx-swap="outerHTML" hx-include="{{ listInclude }}" hx-vals='{"page": {{ list.page }}}' hx-sync="replace">
-  {{ filters(list, listUrl) }}
-  <section class="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-white/[0.06] dark:bg-surface">
+<div id="resource-list" hx-get="{{ listUrl }}" hx-trigger="updates-refresh from:body" hx-target="this" hx-swap="outerHTML" hx-include="{{ listInclude }}" hx-vals='{"page": {{ list.page }}}' hx-sync="replace">
+  {% set listFilters %}{{ filters(list, listUrl) }}{% endset %}
+  {% call card('Resources', isFlush=true, actions=listFilters) %}
     {% if list.total == 0 %}
     {% if list.q or list.filter != 'all' %}
     {{ emptyState('No matching resources', 'Try another search or filter.', 'search') }}
@@ -29,5 +29,5 @@
     </div>
     {% endif %}
     {{ pager(list, listUrl) }}
-  </section>
+  {% endcall %}
 </div>

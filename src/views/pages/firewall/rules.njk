@@ -27,9 +27,9 @@
   {% call callout('warning', 'ufw-manager stopped') %}The ufw-manager container is not running anymore. Start it again and reload this page.{% endcall %}
   {% else %}
   {% set deletableCount = (firewall.rules | rejectattr('isLocked') | length) if firewall else 0 %}
-  {% call card('Rules', '# is the UFW order; the first matching rule wins.') %}
-  <div class="flex flex-col gap-3" x-data="{{ selection }}">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  {% call card('Rules', '# is the UFW order; the first matching rule wins.', isFlush=true) %}
+  <div class="flex flex-col" x-data="{{ selection }}">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 p-3 dark:border-white/[0.08]">
       <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-neutral-600 dark:text-fg-dim">
         <span class="flex items-center gap-2">UFW
           {% if not firewall %}{{ statusBadge('neutral', 'Unknown') }}
@@ -55,18 +55,24 @@
     </div>
 
     {% if sshErrors | length %}
-    {% call callout('warning', 'Some SSH settings could not be read') %}{{ sshErrors | join('; ') }}. Rules on the ports above stay locked.{% endcall %}
+    <div class="border-b border-neutral-200 p-3 dark:border-white/[0.08]">
+      {% call callout('warning', 'Some SSH settings could not be read') %}{{ sshErrors | join('; ') }}. Rules on the ports above stay locked.{% endcall %}
+    </div>
     {% endif %}
 
     {% if listError %}
-    {% call callout('danger', 'ufw-manager could not list the rules') %}{{ listError }}{% endcall %}
+    <div class="p-3">
+      {% call callout('danger', 'ufw-manager could not list the rules') %}{{ listError }}{% endcall %}
+    </div>
     {% else %}
     {% if firewall.status == 'inactive' %}
-    {% call callout('warning', 'UFW is inactive') %}Rules are saved but not enforced until UFW is enabled on the host. This panel does not turn UFW on or off.{% endcall %}
+    <div class="border-b border-neutral-200 p-3 dark:border-white/[0.08]">
+      {% call callout('warning', 'UFW is inactive') %}Rules are saved but not enforced until UFW is enabled on the host. This panel does not turn UFW on or off.{% endcall %}
+    </div>
     {% endif %}
 
     {% if firewall.rules | length %}
-    <div class="data-table -mx-4 -mb-4 max-w-none! border-t border-neutral-200 dark:border-white/[0.06]">
+    <div class="data-table">
       <div class="data-table-header rounded-none! {{ gridClass }}">
         <span>{% if deletableCount %}{{ checkbox('rules-select-all', 'selectAll', false, '', false, {'x-ref': 'selectAll', 'aria-label': 'Select every rule', '@change': 'selectAll($el.checked)'}) }}{% endif %}</span>
         <span>#</span>
@@ -103,7 +109,7 @@
       {% endfor %}
     </div>
     {% else %}
-    {{ emptyState('No rules yet', 'Add a rule above or start from a template.', 'shield-alert') }}
+    <div class="p-4">{{ emptyState('No rules yet', 'Add a rule above or start from a template.', 'shield-alert') }}</div>
     {% endif %}
     {% endif %}
   </div>
