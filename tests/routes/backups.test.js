@@ -318,6 +318,9 @@ describe('backups actions', () => {
         'name="databases" value="/data/app/app.db" checked',
       );
       expect(cell.body).not.toContain('hx-trigger="every 2s"');
+      const rows = cell.body.match(/<li class="group\/database[\s\S]*?<\/li>/g);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).not.toContain('type="hidden"');
     });
   });
 

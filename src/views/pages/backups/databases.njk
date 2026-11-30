@@ -4,10 +4,10 @@
   {{ statusBadge('running', 'Scanning…') }}
   {% else %}
   {% if scan.databases.length %}
+  {% for database in scan.databases %}<input type="hidden" name="shownDatabases" value="{{ database.path }}">{% endfor %}
   <ul class="flex flex-col gap-1.5">
     {% for database in scan.databases %}
     <li class="group/database flex min-w-0 items-start gap-2">
-      <input type="hidden" name="shownDatabases" value="{{ database.path }}">
       {{ checkbox(scan.domId + '-database-' + loop.index, 'databases', database.isIncluded, '', false, {'aria-label': 'Snapshot ' + database.path}, database.path) }}
       <div class="min-w-0">
         {{ middleTruncate(database.path, 'font-mono text-[11px] text-neutral-700 group-has-[input:not(:checked)]/database:line-through group-has-[input:not(:checked)]/database:opacity-60 dark:text-fg-dim') }}
