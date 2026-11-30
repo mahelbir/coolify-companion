@@ -49,7 +49,6 @@
       </button>
       {% endfor %}
     </div>
-    <p class="text-[11px] text-neutral-500 dark:text-fg-faint">From ufw-manager's default and custom template folders. A template fills the form; placeholders stay empty for you to fill.</p>
   </div>
   {% elif templatesError %}
   <p class="text-[12px] text-neutral-500 dark:text-fg-dim">Templates could not be read: {{ templatesError }}</p>
@@ -69,7 +68,7 @@
       {% for option in protocolOptions %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
     </select>
     {% endcall %}
-    {% call field('rule-source', 'Source', 'An IPv4 or IPv6 address or CIDR. Any adds both an IPv4 and an IPv6 rule.') %}
+    {% call field('rule-source', 'Source') %}
     <input id="rule-source" name="source" class="input w-full font-mono" maxlength="64" autocomplete="off" spellcheck="false" placeholder="any" x-model="source" x-ref="source">
     <div class="view-toggle w-fit gap-0.5 p-0.5" role="group" aria-label="Source shortcuts">
       {% for shortcut in sourceShortcuts %}
@@ -79,7 +78,7 @@
       {% endfor %}
     </div>
     {% endcall %}
-    {% call field('rule-comment', 'Comment', 'Optional.') %}
+    {% call field('rule-comment', 'Comment') %}
     <input id="rule-comment" name="comment" class="input w-full" maxlength="64" autocomplete="off" placeholder="office-db" x-model="comment">
     {% endcall %}
   </div>

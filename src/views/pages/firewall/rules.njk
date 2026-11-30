@@ -27,7 +27,7 @@
   {% call callout('warning', 'ufw-manager stopped') %}The ufw-manager container is not running anymore. Start it again and reload this page.{% endcall %}
   {% else %}
   {% set deletableCount = (firewall.rules | rejectattr('isLocked') | length) if firewall else 0 %}
-  {% call card('Rules', 'Sorted by port. # is the UFW order: the first rule that matches wins. Route rules filter traffic to published container ports.') %}
+  {% call card('Rules', '# is the UFW order; the first matching rule wins.') %}
   <div class="flex flex-col gap-3" x-data="{{ selection }}">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-neutral-600 dark:text-fg-dim">

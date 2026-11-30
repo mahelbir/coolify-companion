@@ -10,7 +10,7 @@
       </div>
       <div class="flex flex-col gap-1">
         {{ checkbox('coolify-staging', 'isCoolifyStagingEnabled', config.isCoolifyStagingEnabled, 'Copy Coolify backups', false, {'x-model': 'isStaging'}) }}
-        <p class="text-[11px] text-neutral-500 dark:text-fg-faint">Adds Coolify's finished database backups to the ready folder. A backup is added once it has not changed for 30 minutes and no program is writing it. When Coolify deletes a backup, its copy is deleted too.</p>
+        <p class="text-[11px] text-neutral-500 dark:text-fg-faint">A backup is copied once it has not changed for 30 minutes and no program has it open. When Coolify deletes a backup, its copy goes too.</p>
       </div>
       <div class="grid grid-cols-1 gap-4 md:grid-cols-2" x-show="isStaging"{% if not config.isCoolifyStagingEnabled %} style="display: none"{% endif %}>
         {% call field('coolify-backups-path', 'Coolify backups folder', 'Host path where Coolify writes its backups. It gets a CACHEDIR.TAG so backup tools skip the originals.') %}
@@ -19,7 +19,7 @@
       </div>
       <div class="flex flex-col gap-1">
         {{ checkbox('volume-scan', 'isVolumeScanEnabled', config.isVolumeScanEnabled, 'Scan Docker volumes') }}
-        <p class="text-[11px] text-neutral-500 dark:text-fg-faint">Scans also look inside named Docker volumes. Volumes can hold a lot of data and slow scans down. Folders mounted from the host are always scanned.</p>
+        <p class="text-[11px] text-neutral-500 dark:text-fg-faint">Volumes can hold a lot of data and slow scans down. Folders mounted from the host are always scanned.</p>
       </div>
       <div><button type="submit" class="button button-highlighted">Save</button></div>
     </form>
