@@ -27,17 +27,17 @@ Coolify Companion is not affiliated with or endorsed by Coolify or coolLabs.
 
 ## Installation
 
-1. In Coolify, add a resource from this repository with the Docker Compose build pack, give it a domain and deploy.
-2. Log in with `SERVICE_PASSWORD_COMPANION` from the resource's environment variables. Empty it only behind an
-   authenticating proxy: that turns the login off.
-3. Paste the Coolify API token in Settings.
+1. In Coolify, add a resource from this repository with the Docker Compose build pack and deploy it.
+2. Log in with `SERVICE_PASSWORD_COMPANION` from the resource's environment variables. An empty value turns the
+   login off; leave it empty only behind an authenticating proxy.
+3. Paste the Coolify API token in **Settings**.
 
 The container runs privileged with the host root and the Docker socket mounted. The other environment variables are in
 `.env.example`.
 
 ## Updating
 
-Press Redeploy on the resource in Coolify. It pulls the latest commit and rebuilds; settings stay in `data/`.
+Click **Redeploy** on the resource in Coolify. It pulls the latest commit and rebuilds; settings stay in `data/`.
 
 ## Development
 
@@ -50,8 +50,8 @@ pnpm dev
 
 `pnpm test` runs the tests, `pnpm lint` checks the code and `pnpm build` builds the stylesheet. `pnpm test:e2e` runs
 the browser tests against a throwaway Docker stack; it needs Docker and a one-time
-`pnpm exec playwright install chromium`. `pnpm sync:theme`
-copies the stylesheets, fonts and icons from a Coolify release tag in a local `.reference/coolify` checkout.
+`pnpm exec playwright install chromium`. `pnpm sync:theme` copies the stylesheets, fonts and icons from a Coolify
+release tag in a local `.reference/coolify` checkout.
 
 ## Support
 
@@ -60,5 +60,5 @@ This will encourage us to continue developing and maintaining this project.
 
 ## License
 
-GNU Affero General Public License v3.0 or later. Please see [License File](LICENSE) for more information. Material
-copied from Coolify keeps its own license; see [NOTICE](NOTICE).
+GNU Affero General Public License v3.0 or later; see [LICENSE](LICENSE). Material copied from Coolify keeps its own
+license; see [NOTICE](NOTICE).
