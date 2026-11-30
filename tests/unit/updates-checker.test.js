@@ -51,6 +51,7 @@ function enableAll(containers, interval = '1d') {
 
 function createHarness({
   containers,
+  allContainers = containers,
   lockedKeys = [],
   resources = enableAll(containers),
   records = {},
@@ -69,6 +70,7 @@ function createHarness({
   const active = {pulls: 0, deploys: 0, maxPulls: 0, maxDeploys: 0};
   const checker = createUpdateChecker({
     listContainers: async () => containers,
+    listAllContainers: async () => allContainers,
     readRepoDigests: async () => digestsFor(containers, lockedKeys),
     readConfiguredImage: async id =>
       containers.find(container => container.id === id)?.image,
@@ -316,6 +318,30 @@ describe('createUpdateChecker', () => {
     expect(harness.pulls).toEqual(['web:1']);
     expect(resources.p1).toMatchObject({
       excludedServices: ['db'],
+      onlyServices: null,
+    });
+  });
+
+  it('counts stopped services when it turns an allow-list into exclusions', async () => {
+    const resources = {
+      p1: {
+        isEnabled: true,
+        interval: '1d',
+        excludedServices: [],
+        onlyServices: ['web'],
+      },
+    };
+    const harness = createHarness({
+      containers: [makeContainer('p1', 'web', {image: 'web:1'})],
+      allContainers: [
+        makeContainer('p1', 'web', {image: 'web:1'}),
+        makeContainer('p1', 'worker', {image: 'worker:1'}),
+      ],
+      resources,
+    });
+    await harness.checker.runScheduled();
+    expect(resources.p1).toMatchObject({
+      excludedServices: ['worker'],
       onlyServices: null,
     });
   });

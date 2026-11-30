@@ -49,6 +49,7 @@ async function readRecords() {
 
 export const updateChecker = createUpdateChecker({
   listContainers: listUpdateContainers,
+  listAllContainers: () => listCoolifyContainers({isAll: true}),
   readRepoDigests: () => listRepoDigests(docker),
   readConfiguredImage,
   pullImage: reference => puller.pull(reference),

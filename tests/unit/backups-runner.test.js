@@ -248,6 +248,59 @@ describe('backups run', () => {
     });
   });
 
+  it('keeps a moved allow-list until a scan finds databases', async () => {
+    const settings = {
+      services: {
+        [WEB]: {isEnabled: true},
+        [`${RESOURCE}/worker`]: {isEnabled: false},
+      },
+    };
+    const config = backupsSettingsSchema.parse(settings);
+    const runner = createRunner({
+      settings,
+      containers: [
+        container(WEB, ['/data/app']),
+        container(`${RESOURCE}/worker`, ['/data/worker']),
+      ],
+      readSettings: async () => config,
+      writeResourceSettings: async (key, patch) => {
+        config.resources[key] = {...config.resources[key], ...patch};
+      },
+    });
+    await runner.run();
+    expect(config.resources[RESOURCE].onlyServices).toEqual(['web']);
+  });
+
+  it('leaves a choice saved during the scan alone', async () => {
+    createSqliteFile('/data/app/app.db');
+    createSqliteFile('/data/worker/worker.db');
+    const settings = {
+      services: {
+        [WEB]: {isEnabled: true},
+        [`${RESOURCE}/worker`]: {isEnabled: false},
+      },
+    };
+    const stale = backupsSettingsSchema.parse(settings);
+    const current = structuredClone(stale);
+    current.resources[RESOURCE].onlyServices = null;
+    const writes = [];
+    let reads = 0;
+    const runner = createRunner({
+      settings,
+      containers: [
+        container(WEB, ['/data/app']),
+        container(`${RESOURCE}/worker`, ['/data/worker']),
+      ],
+      readSettings: async () => (reads++ === 0 ? stale : current),
+      writeResourceSettings: async (key, patch) => {
+        writes.push(patch);
+      },
+    });
+    await runner.run();
+    expect(writes).toEqual([]);
+    expect(snapshotNames('/data/worker/worker.db')).toHaveLength(1);
+  });
+
   it('ignores disabled resources and snapshots a shared database once', async () => {
     createSqliteFile('/data/shared/app.db');
     await createRunner({

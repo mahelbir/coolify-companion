@@ -112,6 +112,7 @@ async function runPool(items, size, work) {
 
 export function createUpdateChecker({
   listContainers,
+  listAllContainers = listContainers,
   readRepoDigests,
   readConfiguredImage,
   pullImage,
@@ -270,26 +271,34 @@ export function createUpdateChecker({
     }
   }
 
-  async function settleOnlyServices(containers, saved) {
-    const resources = {...saved};
-    for (const resource of collectResources(containers)) {
-      const setting = saved[resource.key];
-      if (!setting?.onlyServices) {
-        continue;
-      }
-      const patch = {
-        excludedServices: uniq([
+  async function settleOnlyServices(saved) {
+    if (!Object.values(saved).some(setting => setting?.onlyServices)) {
+      return saved;
+    }
+    const patches = collectResources(await listAllContainers()).flatMap(
+      resource => {
+        const setting = saved[resource.key];
+        if (!setting?.onlyServices) {
+          return [];
+        }
+        const excludedServices = uniq([
           ...setting.excludedServices,
           ...resource.serviceNames.filter(
             service => !setting.onlyServices.includes(service),
           ),
-        ]),
-        onlyServices: null,
-      };
-      await writeResourceSettings(resource.key, patch);
-      resources[resource.key] = {...setting, ...patch};
-    }
-    return resources;
+        ]);
+        return [[resource.key, {excludedServices, onlyServices: null}]];
+      },
+    );
+    await Promise.all(
+      patches.map(([key, patch]) => writeResourceSettings(key, patch)),
+    );
+    return {
+      ...saved,
+      ...Object.fromEntries(
+        patches.map(([key, patch]) => [key, {...saved[key], ...patch}]),
+      ),
+    };
   }
 
   async function checkOne(key, at) {
@@ -328,7 +337,7 @@ export function createUpdateChecker({
         readResources(),
         readRecords(),
       ]);
-      const resources = await settleOnlyServices(containers, saved);
+      const resources = await settleOnlyServices(saved);
       const due = selectDueResources({
         containers,
         repoDigests,

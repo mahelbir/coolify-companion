@@ -318,21 +318,29 @@ export function createBackupsRunner(deps) {
     }
   }
 
-  async function settleOnlyServices(key, config, databases) {
-    if (!config?.onlyServices) {
+  async function settleOnlyServices(key, config, discovery) {
+    if (
+      !config?.onlyServices ||
+      discovery.errors.length > 0 ||
+      discovery.databases.length === 0
+    ) {
       return config;
+    }
+    const current = (await readSettings()).resources?.[key];
+    if (!current?.onlyServices) {
+      return current ?? config;
     }
     const patch = {
       excludedDatabases: uniq([
-        ...config.excludedDatabases,
-        ...databases
-          .filter(database => isDatabaseExcluded(config, database))
+        ...current.excludedDatabases,
+        ...discovery.databases
+          .filter(database => isDatabaseExcluded(current, database))
           .map(database => database.path),
       ]),
       onlyServices: null,
     };
     await writeResourceSettings(key, patch);
-    return {...config, ...patch};
+    return {...current, ...patch};
   }
 
   async function snapshotResourceDatabases(context, key, savedConfig) {
@@ -371,11 +379,7 @@ export function createBackupsRunner(deps) {
     if (discovery.databases.length === 0) {
       outcome.errors.push('No SQLite database was found in its mounts');
     }
-    const config = await settleOnlyServices(
-      key,
-      savedConfig,
-      discovery.databases,
-    );
+    const config = await settleOnlyServices(key, savedConfig, discovery);
     for (const database of discovery.databases) {
       if (isDatabaseExcluded(config, database) || seen.has(database.key)) {
         continue;
@@ -589,7 +593,7 @@ export function createBackupsRunner(deps) {
         await settleOnlyServices(
           group.key,
           config.resources[group.key],
-          discovery.databases,
+          discovery,
         );
       }
     } finally {
