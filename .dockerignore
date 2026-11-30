@@ -315,4 +315,5 @@
 # Project-specific
 /.reference/
 /data/
+/docs/
 /public/assets/app.css

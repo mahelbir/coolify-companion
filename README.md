@@ -11,6 +11,15 @@ A small web panel that runs next to [Coolify](https://coolify.io) and handles se
 
 Coolify Companion is not affiliated with or endorsed by Coolify or coolLabs.
 
+## Screenshots
+
+![Updates: one row per Coolify resource with its images, check interval and last result](docs/images/updates.png)
+
+<p>
+  <img src="docs/images/backups.png" alt="Backups: the ready folder and the SQLite databases found in each resource, one of them left out" width="49%">
+  <img src="docs/images/firewall.png" alt="Firewall: rule templates, the add form and the UFW rules sorted by port" width="49%">
+</p>
+
 ## Requirements
 
 - Coolify 4.0.0-beta.381 or later, with API access turned on and a token that can deploy.
