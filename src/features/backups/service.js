@@ -15,9 +15,9 @@ import {backupsTask} from './task.js';
 const logger = createLogger('backups');
 
 export const BACKUP_FILTERS = Object.freeze([
-  {key: 'sqlite', label: 'With SQLite', match: row => row.databases.length > 0},
   {key: 'all', label: 'All', match: () => true},
   {key: 'enabled', label: 'Enabled', match: row => row.settings.isEnabled},
+  {key: 'sqlite', label: 'With SQLite', match: row => row.databases.length > 0},
   {
     key: 'errors',
     label: 'Errors',

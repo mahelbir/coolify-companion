@@ -38,24 +38,25 @@ user-facing text is English.
   (`public/assets/busy.js`, `src/styles/app.css`). Polling with an `every` trigger stays silent; a confirm dialog's
   spinner lands on the button that opened it.
 - Macros: `src/views/components/ui.njk` (icon, page header, callout, status badge, checkbox, field, card, empty
-  state, confirm button) and `src/views/components/resource-list.njk` (search, filters, group header, pager).
+  state, confirm button, the segmented control's class set) and `src/views/components/resource-list.njk` (search,
+  filters, group header, pager).
 - A list page renders its list block in its own template; when `request.htmxTarget` names that block, the route
   renders only the block. The search box sits outside the swapped block so typing keeps focus.
 - A control that saves on change posts at once, keeps only its latest queued request and swaps nothing; the page
   keeps what the user picked. When counts change, the route fires the list's refresh event instead; the list
-  listens for it on the document, since the row that sent it may be gone, and morphs so open edits survive. Small unsafe
-  requests are sent with keepalive, which browsers cap in size, so a save outlives a page change
+  listens for it on the document, since the row that sent it may be gone, and morphs so open edits survive. Small
+  unsafe requests are sent with keepalive, which browsers cap in size, so a save outlives a page change
   (`public/assets/busy.js`).
 - The look is Coolify's: reuse its utility classes (`button`, `input`, `box`, `menu-item`, `data-table`, …) and
   copy markup from Coolify views when a component is missing. Coolify's CSS keys on wrapper classes (layer card,
   form wrapper, sidebar nav, mobile sheet), so port a component's whole structure, not only its leaf classes. On
-  phones a table row stacks into a card with a label per cell (`mobile-stack` in `src/styles/app.css`). The stylesheets, fonts and
-  icons are synced by `scripts/sync-theme.js` from a Coolify tag; never edit the synced files, re-run the script.
-  Dark is the default theme.
+  phones a table row stacks into a card with a label per cell (`mobile-stack` in `src/styles/app.css`). The
+  stylesheets, fonts and icons are synced by `scripts/sync-theme.js` from a Coolify tag; never edit the synced files,
+  re-run the script. Dark is the default theme.
 
 ## Security model
 
-- The login is on by default because the panel runs with root on the host. One password guards every page; health,
+- The login is on by default. One password guards every page; health,
   static assets and the login page stay open. Coolify generates it on the first deploy and shows it in the resource's
   environment variables; outside Coolify it comes from `.env`. A weak password stops the app at start, and the
   strength rules in `src/config/schema.js` must keep accepting the value Coolify generates. An empty one turns the

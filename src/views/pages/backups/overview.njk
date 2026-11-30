@@ -34,9 +34,9 @@
       <dt class="text-neutral-500 dark:text-fg-dim">Deletions held until</dt>
       <dd>
         {% if isHeld %}
-        {{ statusBadge('warning', backups.holdUntil | dateTime, 'Runs stopped or the clock moved, so no copy or snapshot is deleted until then.') }}
+        <span title="Runs stopped or the clock moved, so no copy or snapshot is deleted until then.">{{ backups.holdUntil | dateTime }}</span>
         {% else %}
-        {{ statusBadge('neutral', 'Not held') }}
+        <span>Not held</span>
         {% endif %}
       </dd>
       <dt class="text-neutral-500 dark:text-fg-dim">Last errors</dt>
