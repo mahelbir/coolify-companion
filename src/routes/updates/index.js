@@ -25,6 +25,7 @@ const LIST_TARGET = 'resource-list';
 const PAGE_TEMPLATE = 'pages/updates/index.njk';
 const LIST_TEMPLATE = 'pages/updates/list.njk';
 const ROW_TEMPLATE = 'pages/updates/row.njk';
+const LIST_REFRESH_EVENT = 'updates-refresh';
 const MAX_IMAGES = 100;
 const LOCKED_MESSAGE =
   'Every image of this resource is built locally and cannot be pulled.';
@@ -133,11 +134,12 @@ export default async function updatesRoutes(fastify) {
     async (request, reply) => {
       const {key, isEnabled} = request.body;
       const row = await findRow(key);
+      reply.trigger(LIST_REFRESH_EVENT);
       if (!row || row.isLocked) {
         return rejectRow(reply, row);
       }
       await patchResource(key, {isEnabled});
-      return renderList(request, reply);
+      return reply.code(StatusCodes.NO_CONTENT).send();
     },
   );
 
@@ -148,13 +150,14 @@ export default async function updatesRoutes(fastify) {
       const {key, images} = request.body;
       const row = await findRow(key);
       if (!row || row.isLocked) {
+        reply.trigger(LIST_REFRESH_EVENT);
         return rejectRow(reply, row);
       }
       await patchResource(key, {
         excludedServices: toExcludedServices(row, images),
         onlyServices: null,
       });
-      return reply.page(ROW_TEMPLATE, {row: await findRow(key)});
+      return reply.code(StatusCodes.NO_CONTENT).send();
     },
   );
 

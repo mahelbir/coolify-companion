@@ -1,7 +1,7 @@
 {% from "components/ui.njk" import emptyState %}
-{% from "components/resource-list.njk" import filters, groupHeader, pager %}
+{% from "components/resource-list.njk" import filters, groupHeader, pager, listInclude %}
 {% from "pages/updates/macros.njk" import tableHeader, updateRow %}
-<div id="resource-list" class="flex flex-col gap-3">
+<div id="resource-list" class="flex flex-col gap-3" hx-get="{{ listUrl }}" hx-trigger="updates-refresh from:body" hx-target="this" hx-swap="outerHTML" hx-include="{{ listInclude }}" hx-vals='{"page": {{ list.page }}}' hx-sync="replace">
   {{ filters(list, listUrl) }}
   <section class="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-white/[0.06] dark:bg-surface">
     {% if list.total == 0 %}

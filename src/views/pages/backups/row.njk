@@ -1,7 +1,7 @@
 {% from "components/ui.njk" import checkbox, icon %}
 {% from "pages/backups/grid.njk" import rowGrid %}
 <form id="{{ row.domId }}" class="grid {{ rowGrid }} items-center gap-4 border-b border-neutral-200 px-4 py-3 text-[12px] last:border-b-0 dark:border-white/[0.06]"
-  hx-post="/backups/resources" hx-trigger="change" hx-target="this" hx-swap="outerHTML">
+  hx-post="/backups/resources" hx-trigger="change delay:400ms" hx-sync="queue last" hx-swap="none">
   <input type="hidden" name="key" value="{{ row.key }}">
   <div class="min-w-0">
     {% if row.link %}

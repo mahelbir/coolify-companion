@@ -7,10 +7,10 @@
   <input type="hidden" name="hasDatabaseChoice" value="true">
   <ul class="flex flex-col gap-1.5">
     {% for database in scan.databases %}
-    <li class="flex min-w-0 items-start gap-2">
+    <li class="group/database flex min-w-0 items-start gap-2">
       {{ checkbox(scan.domId + '-database-' + loop.index, 'databases', database.isIncluded, '', false, {'aria-label': 'Snapshot ' + database.path}, database.path) }}
       <div class="min-w-0">
-        {{ middleTruncate(database.path, 'font-mono text-[11px] text-neutral-700 dark:text-fg-dim' + (' line-through opacity-60' if not database.isIncluded else '')) }}
+        {{ middleTruncate(database.path, 'font-mono text-[11px] text-neutral-700 group-has-[input:not(:checked)]/database:line-through group-has-[input:not(:checked)]/database:opacity-60 dark:text-fg-dim') }}
         {% if scan.hasSeveralServices and database.services.length %}<div class="truncate text-[11px] text-neutral-500 dark:text-fg-faint">Mounted by {{ database.services | join(', ') }}</div>{% endif %}
       </div>
     </li>

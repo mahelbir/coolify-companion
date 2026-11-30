@@ -22,10 +22,7 @@ import {
   readBackupsSettings,
   readBackupsState,
 } from '../../features/backups/runtime.js';
-import {
-  isDatabaseExcluded,
-  MAX_KEEP,
-} from '../../features/backups/settings-schema.js';
+import {MAX_KEEP} from '../../features/backups/settings-schema.js';
 import {
   buildResourceList,
   readResourceListQuery,
@@ -42,7 +39,6 @@ const PAGE = 'pages/backups/index.njk';
 const LIST = 'pages/backups/list.njk';
 const OVERVIEW = 'pages/backups/overview.njk';
 const SCAN_STATUS = 'pages/backups/scan-status.njk';
-const ROW = 'pages/backups/row.njk';
 const SNAPSHOT_STATUS = 'pages/backups/snapshot-status.njk';
 const RESOURCE_SCAN = 'pages/backups/databases.njk';
 const LIST_TARGET = 'resource-list';
@@ -177,30 +173,26 @@ export default async function backupsRoutes(fastify) {
       const {key, hasDatabaseChoice, databases, ...choices} = request.body;
       const row = await loadBackupRow(key);
       if (row === null) {
+        reply.trigger(LIST_REFRESH_EVENT);
         return rejectMissing(reply);
       }
       const excludedDatabases = toExcludedDatabases(row, {
         hasDatabaseChoice,
         databases,
       });
-      const patch = {
-        ...choices,
-        excludedDatabases,
-        ...(hasDatabaseChoice && {onlyServices: null}),
-      };
-      await patchSettings({backups: {resources: {[key]: patch}}});
-      reply.toast('success', 'Saved.');
-      const settings = {...row.settings, ...patch};
-      return reply.viewAsync(ROW, {
-        row: {
-          ...row,
-          settings,
-          databases: row.databases.map(database => ({
-            ...database,
-            isIncluded: !isDatabaseExcluded(settings, database),
-          })),
+      await patchSettings({
+        backups: {
+          resources: {
+            [key]: {
+              ...choices,
+              excludedDatabases,
+              ...(hasDatabaseChoice && {onlyServices: null}),
+            },
+          },
         },
       });
+      reply.toast('success', 'Saved.');
+      return reply.code(StatusCodes.NO_CONTENT).send();
     },
   );
 

@@ -41,6 +41,8 @@ user-facing text is English.
   state, confirm button) and `src/views/components/resource-list.njk` (search, filters, group header, pager).
 - A list page renders its list block in its own template; when `request.htmxTarget` names that block, the route
   renders only the block. The search box sits outside the swapped block so typing keeps focus.
+- A control that saves on change posts after a short delay, queues behind its own request and swaps nothing; the
+  page keeps what the user picked. When counts change, the route fires the list's refresh event instead.
 - The look is Coolify's: reuse its utility classes (`button`, `input`, `box`, `menu-item`, `data-table`, …) and
   copy markup from Coolify views when a component is missing. The stylesheets, fonts and
   icons are synced by `scripts/sync-theme.js` from a Coolify tag; never edit the synced files, re-run the script.

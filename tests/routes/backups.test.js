@@ -238,8 +238,8 @@ describe('backups settings', () => {
       '/backups/resources',
       `key=${RESOURCE}&isEnabled=true&interval=30m&keepCount=5&keepDays=7`,
     );
-    expect(response.statusCode).toBe(200);
-    expect(response.body).toContain('value="30m"');
+    expect(response.statusCode).toBe(204);
+    expect(response.headers['hx-trigger']).toContain('Saved.');
     expect((await settings.get('backups')).resources[RESOURCE]).toEqual({
       isEnabled: true,
       interval: '30m',
@@ -327,10 +327,7 @@ describe('backups actions', () => {
       '/backups/resources',
       `${form}&hasDatabaseChoice=true`,
     );
-    expect(unticked.statusCode).toBe(200);
-    expect(unticked.body).toContain(
-      'name="databases" value="/data/app/app.db" aria-label',
-    );
+    expect(unticked.statusCode).toBe(204);
     const readExcluded = async () =>
       (await settings.get('backups')).resources[RESOURCE].excludedDatabases;
     expect(await readExcluded()).toEqual(['/data/app/app.db']);

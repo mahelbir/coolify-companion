@@ -22,7 +22,7 @@
 
 {% macro imageList(row) %}
 {% if row.hasImageChoice %}
-<form class="flex min-w-0 flex-col gap-1.5" hx-post="/updates/resources/images" hx-trigger="change" hx-target="#{{ row.id }}" hx-swap="outerHTML">
+<form class="flex min-w-0 flex-col gap-1.5" hx-post="/updates/resources/images" hx-trigger="change delay:400ms" hx-sync="queue last" hx-swap="none">
   <input type="hidden" name="key" value="{{ row.key }}">
   {% for image in row.images %}
   <div class="flex min-w-0 items-start gap-2" title="{{ 'Built locally: the image cannot be pulled' if image.isLocked else '' }}">
@@ -58,8 +58,8 @@
       'aria-label': 'Check ' + row.resourceName + ' for updates',
       'hx-post': '/updates/resources/enabled',
       'hx-vals': {key: row.key} | dump,
-      'hx-target': '#resource-list',
-      'hx-swap': 'outerHTML'
+      'hx-sync': 'body:queue all',
+      'hx-swap': 'none'
     }) }}
   </div>
   <div>
