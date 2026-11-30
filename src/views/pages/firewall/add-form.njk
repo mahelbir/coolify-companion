@@ -23,7 +23,7 @@
     action: 'allow', port: '', protocol: 'tcp', source: '', comment: '',
     isSource(value) {
       const source = this.source.trim();
-      return (source === 'any' ? '' : source) === value;
+      return (source.toLowerCase() === 'any' ? '' : source) === value;
     },
     apply(template) {
       this.action = template.action;
