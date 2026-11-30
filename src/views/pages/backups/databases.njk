@@ -1,4 +1,4 @@
-{% from "components/ui.njk" import checkbox, icon, statusBadge %}
+{% from "components/ui.njk" import checkbox, icon, middleTruncate, statusBadge %}
 <div id="{{ scan.domId }}-databases" class="min-w-0"{% if scan.isScanPending %} hx-get="/backups/resources/scan" hx-vals='{"key": {{ scan.key | dump }}}' hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
   {% if scan.isScanPending %}
   {{ statusBadge('running', 'Scanning…') }}
@@ -10,7 +10,7 @@
     <li class="flex min-w-0 items-start gap-2">
       {{ checkbox(scan.domId + '-database-' + loop.index, 'databases', database.isIncluded, '', false, {'aria-label': 'Snapshot ' + database.path}, database.path) }}
       <div class="min-w-0">
-        <div class="truncate font-mono text-[11px] text-neutral-700 dark:text-fg-dim{{ ' line-through opacity-60' if not database.isIncluded }}" title="{{ database.path }}">{{ database.path }}</div>
+        {{ middleTruncate(database.path, 'font-mono text-[11px] text-neutral-700 dark:text-fg-dim' + (' line-through opacity-60' if not database.isIncluded else '')) }}
         {% if scan.hasSeveralServices and database.services.length %}<div class="truncate text-[11px] text-neutral-500 dark:text-fg-faint">Mounted by {{ database.services | join(', ') }}</div>{% endif %}
       </div>
     </li>

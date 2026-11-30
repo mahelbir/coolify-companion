@@ -1,4 +1,4 @@
-{% from "components/ui.njk" import icon, statusBadge, checkbox %}
+{% from "components/ui.njk" import icon, statusBadge, checkbox, middleTruncate %}
 
 {% set gridClass = 'grid-cols-[minmax(11rem,1.2fr)_minmax(13rem,1.6fr)_4.5rem_6.5rem_minmax(11rem,1fr)_7rem]' %}
 
@@ -15,7 +15,7 @@
 
 {% macro imageLabel(image) %}
 <div class="min-w-0">
-  <div class="truncate font-mono text-[11px] text-neutral-600 dark:text-fg-dim" title="{{ image.image }}">{{ image.image }}</div>
+  {{ middleTruncate(image.image, 'font-mono text-[11px] text-neutral-600 dark:text-fg-dim') }}
   <div class="truncate text-[11px] text-neutral-500 dark:text-fg-faint">{{ image.services | join(', ') }}{% if image.isLocked %} · built locally{% endif %}</div>
 </div>
 {% endmacro %}

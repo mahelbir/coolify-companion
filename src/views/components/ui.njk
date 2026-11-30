@@ -79,6 +79,18 @@
 </span>
 {% endmacro %}
 
+{% macro middleTruncate(text, class='', tailLength=24) -%}
+{%- set slash = text.lastIndexOf('/') -%}
+{%- if slash >= 0 and text.length - slash <= tailLength -%}
+{%- set cut = slash -%}
+{%- elif text.length > tailLength -%}
+{%- set cut = text.length - tailLength -%}
+{%- else -%}
+{%- set cut = 0 -%}
+{%- endif -%}
+<span class="flex min-w-0 overflow-hidden whitespace-nowrap {{ class }}" title="{{ text }}">{% if cut > 0 %}<span class="min-w-[3ch] truncate">{{ text.slice(0, cut) }}</span>{% endif %}<span class="max-w-full shrink-0 truncate">{{ text.slice(cut) }}</span></span>
+{%- endmacro %}
+
 {% macro checkbox(id, name, isChecked=false, label='', isDisabled=false, attrs={}, value='true') %}
 <label for="{{ id }}" class="group inline-flex items-center gap-2.5 {{ 'cursor-not-allowed opacity-55' if isDisabled else 'cursor-pointer' }}">
   <span class="relative flex size-[18px] shrink-0">
