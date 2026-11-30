@@ -6,7 +6,12 @@ import {
   listCoolifyContainers,
 } from '../../lib/docker.js';
 import {createLogger} from '../../lib/logger.js';
-import {patchState, settings, state} from '../../lib/settings.js';
+import {
+  patchSettings,
+  patchState,
+  settings,
+  state,
+} from '../../lib/settings.js';
 import {createUpdateChecker, PULL_LIMIT} from './checker.js';
 import {createImagePuller, listRepoDigests} from './images.js';
 import {readDockerConfig} from './registry-auth.js';
@@ -36,6 +41,8 @@ export const updateChecker = createUpdateChecker({
   deploy,
   verifyToken: () => verifyToken(),
   readResources,
+  writeResourceSettings: (key, patch) =>
+    patchSettings({updates: {resources: {[key]: patch}}}),
   readRecords,
   writeRecord: (key, record) =>
     patchState({updates: {resources: {[key]: record}}}),

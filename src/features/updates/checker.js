@@ -105,6 +105,7 @@ export function createUpdateChecker({
   deploy,
   verifyToken,
   readResources,
+  writeResourceSettings,
   readRecords,
   writeRecord,
   writeTokenError,
@@ -256,6 +257,28 @@ export function createUpdateChecker({
     }
   }
 
+  async function settleOnlyServices(containers, saved) {
+    const resources = {...saved};
+    for (const resource of collectResources(containers)) {
+      const setting = saved[resource.key];
+      if (!setting?.onlyServices) {
+        continue;
+      }
+      const patch = {
+        excludedServices: uniq([
+          ...setting.excludedServices,
+          ...resource.serviceNames.filter(
+            service => !setting.onlyServices.includes(service),
+          ),
+        ]),
+        onlyServices: null,
+      };
+      await writeResourceSettings(resource.key, patch);
+      resources[resource.key] = {...setting, ...patch};
+    }
+    return resources;
+  }
+
   async function checkOne(key, at) {
     const [containers, repoDigests, resources] = await Promise.all([
       listContainers(),
@@ -286,12 +309,13 @@ export function createUpdateChecker({
 
     async runScheduled() {
       const at = now();
-      const [containers, repoDigests, resources, records] = await Promise.all([
+      const [containers, repoDigests, saved, records] = await Promise.all([
         listContainers(),
         readRepoDigests(),
         readResources(),
         readRecords(),
       ]);
+      const resources = await settleOnlyServices(containers, saved);
       const due = selectDueResources({
         containers,
         repoDigests,

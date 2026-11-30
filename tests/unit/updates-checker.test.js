@@ -100,6 +100,9 @@ function createHarness({
       return tokenCheck;
     },
     readResources: async () => resources,
+    writeResourceSettings: async (key, patch) => {
+      resources[key] = {...resources[key], ...patch};
+    },
     readRecords: async () => records,
     writeRecord: async (key, record) => {
       await delay(recordWaitMs);
@@ -268,6 +271,30 @@ describe('createUpdateChecker', () => {
     expect(await harness.checker.runScheduled()).toBe(0);
     expect(harness.pulls).toEqual([]);
     expect(harness.tokenErrors).toEqual([]);
+  });
+
+  it('turns a moved allow-list into exclusions so new services are covered', async () => {
+    const resources = {
+      p1: {
+        isEnabled: true,
+        interval: '1d',
+        excludedServices: [],
+        onlyServices: ['web'],
+      },
+    };
+    const harness = createHarness({
+      containers: [
+        makeContainer('p1', 'web', {image: 'web:1'}),
+        makeContainer('p1', 'db', {image: 'postgres:17'}),
+      ],
+      resources,
+    });
+    await harness.checker.runScheduled();
+    expect(harness.pulls).toEqual(['web:1']);
+    expect(resources.p1).toMatchObject({
+      excludedServices: ['db'],
+      onlyServices: null,
+    });
   });
 
   it('skips the run and records the error when the token is rejected', async () => {
