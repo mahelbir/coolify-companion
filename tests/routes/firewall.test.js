@@ -123,6 +123,16 @@ describe('firewall page', () => {
     ).toHaveLength(1);
   });
 
+  it('marks the IPv6 copy of a rule', async () => {
+    const host = createFakeHost();
+    host.rules.push(
+      '[ 3] 5432/tcp (v6)              ALLOW FWD   Anywhere (v6)',
+    );
+    await startApp(host);
+    const response = await app.inject({url: '/firewall'});
+    expect(response.body.match(/>IPv6<\/span>/g)).toHaveLength(1);
+  });
+
   it('renders only the rules block for its htmx target', async () => {
     await startApp(createFakeHost());
     const response = await app.inject({
