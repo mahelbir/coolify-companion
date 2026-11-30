@@ -82,11 +82,11 @@ export async function* walkFiles(
     if (visited.has(key)) {
       continue;
     }
-    visited.add(key);
     const decision = shouldEnter(dir, stats, context);
     if (decision === false) {
       continue;
     }
+    visited.add(key);
     const childContext = decision === true ? context : decision;
     let handle;
     try {

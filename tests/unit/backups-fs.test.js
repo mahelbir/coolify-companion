@@ -351,6 +351,14 @@ describe('SQLite discovery', () => {
     expect(result.databases).toHaveLength(1);
   });
 
+  it('walks the Coolify folder as a source after a wider source skipped it', async () => {
+    createSqliteFile('/data/coolify/app.db');
+    const result = await discover(['/data', '/data/coolify']);
+    expect(result.databases.map(database => database.path)).toEqual([
+      '/data/coolify/app.db',
+    ]);
+  });
+
   it('dedupes hard links to the same database', async () => {
     const database = createSqliteFile('/srv/one/app.db');
     mkdirSync(local('/srv/two'), {recursive: true});
