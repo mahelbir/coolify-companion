@@ -116,6 +116,7 @@ export function buildUpdateRows({
       isLocked,
       isEnabled,
       hasCheckedImage,
+      excludedServices: setting.excludedServices,
       interval: setting.interval,
       isChecking: isRowChecking,
       result: isLocked ? null : (record?.result ?? null),

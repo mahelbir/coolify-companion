@@ -17,6 +17,7 @@ import {
   checkboxField,
   intervalField,
   listField,
+  mergeExclusions,
 } from '../../lib/settings-fields.js';
 import {patchSettings} from '../../lib/settings.js';
 
@@ -26,7 +27,8 @@ const PAGE_TEMPLATE = 'pages/updates/index.njk';
 const LIST_TEMPLATE = 'pages/updates/list.njk';
 const ROW_TEMPLATE = 'pages/updates/row.njk';
 const LIST_REFRESH_EVENT = 'updates-refresh';
-const MAX_IMAGES = 100;
+const MAX_SERVICES = 200;
+const MAX_SERVICE_LIST_LENGTH = 4096;
 const LOCKED_MESSAGE =
   'Every image of this resource is built locally and cannot be pulled.';
 const MISSING_MESSAGE = 'This resource is not running anymore.';
@@ -38,9 +40,13 @@ const enabledBodySchema = z.object({
   key: resourceKeyField,
   isEnabled: checkboxField,
 });
+const serviceListField = listField(
+  z.array(z.string().max(MAX_SERVICE_LIST_LENGTH)).max(MAX_SERVICES),
+);
 const imagesBodySchema = z.object({
   key: resourceKeyField,
-  images: listField(z.array(z.string().max(512)).max(MAX_IMAGES)),
+  services: serviceListField,
+  shownServices: serviceListField,
 });
 const groupBodySchema = z.object({
   projectName: z.string().max(512).default(''),
@@ -101,13 +107,6 @@ function describeToggle(count, isEnabled) {
   return `${isEnabled ? 'Enabled' : 'Disabled'} update checks for ${count} ${noun}.`;
 }
 
-function toExcludedServices(row, includedImages) {
-  const included = new Set(includedImages);
-  return row.images
-    .filter(image => !image.isLocked && !included.has(image.image))
-    .flatMap(image => image.services);
-}
-
 function patchResource(key, patch) {
   return patchSettings({updates: {resources: {[key]: patch}}});
 }
@@ -147,14 +146,17 @@ export default async function updatesRoutes(fastify) {
     '/resources/images',
     {schema: {body: imagesBodySchema}},
     async (request, reply) => {
-      const {key, images} = request.body;
+      const {key, services, shownServices} = request.body;
       const row = await findRow(key);
       if (!row || row.isLocked) {
         reply.trigger(LIST_REFRESH_EVENT);
         return rejectRow(reply, row);
       }
       await patchResource(key, {
-        excludedServices: toExcludedServices(row, images),
+        excludedServices: mergeExclusions(row.excludedServices, {
+          shown: shownServices,
+          checked: services.flatMap(group => group.split(',')),
+        }),
         onlyServices: null,
       });
       return reply.code(StatusCodes.NO_CONTENT).send();

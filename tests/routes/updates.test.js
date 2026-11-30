@@ -156,8 +156,9 @@ describe('list view', () => {
 
   it('renders rows, groups, image choices and locked resources', async () => {
     const html = await renderList();
-    expect(html).toContain('name="images" value="ghcr.io/org/web:1" checked');
-    expect(html).toContain('name="images" value="postgres:17" aria-label');
+    expect(html).toContain('name="services" value="web" checked');
+    expect(html).toContain('name="services" value="db" aria-label');
+    expect(html).toContain('name="shownServices" value="db"');
     expect(html).toContain('web, db');
     expect(html).toContain('Main');
     expect(html).toContain('1/2 enabled');

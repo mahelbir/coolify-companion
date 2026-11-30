@@ -1,5 +1,24 @@
 import {describe, expect, it} from 'vitest';
-import {intervalField, toIntervalMs} from '../../src/lib/settings-fields.js';
+import {
+  intervalField,
+  mergeExclusions,
+  toIntervalMs,
+} from '../../src/lib/settings-fields.js';
+
+describe('mergeExclusions', () => {
+  it('changes only the items the form showed', () => {
+    expect(
+      mergeExclusions(['gone', 'a'], {
+        shown: ['a', 'b', 'c'],
+        checked: ['a', 'c'],
+      }),
+    ).toEqual(['gone', 'b']);
+  });
+
+  it('keeps every saved exclusion when nothing was shown', () => {
+    expect(mergeExclusions(['a'], {shown: [], checked: []})).toEqual(['a']);
+  });
+});
 
 describe('toIntervalMs', () => {
   it.each([

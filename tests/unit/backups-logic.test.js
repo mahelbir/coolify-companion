@@ -19,7 +19,10 @@ import {
   parseMountInfo,
 } from '../../src/features/backups/mount-table.js';
 import {parseLsofLines} from '../../src/features/backups/open-files.js';
-import {toMountSources} from '../../src/features/backups/sqlite-discovery.js';
+import {
+  toForeignResourcePaths,
+  toMountSources,
+} from '../../src/features/backups/sqlite-discovery.js';
 import {
   isSnapshotDue,
   selectExpiredSnapshots,
@@ -345,6 +348,18 @@ describe('mount table', () => {
     expect(isSkippedFilesystem('proc')).toBe(true);
     expect(isSkippedFilesystem('ext4')).toBe(false);
     expect(isSkippedFilesystem(null)).toBe(false);
+  });
+});
+
+describe('foreign resource folders', () => {
+  it('lists the Coolify folders of other resources with safe names only', () => {
+    expect(
+      toForeignResourcePaths('own', ['own', 'other', 'other', '..', 'A b', '']),
+    ).toEqual([
+      '/data/coolify/applications/other',
+      '/data/coolify/services/other',
+      '/data/coolify/databases/other',
+    ]);
   });
 });
 

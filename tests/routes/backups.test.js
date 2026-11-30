@@ -321,23 +321,29 @@ describe('backups actions', () => {
     });
   });
 
-  it('leaves out a database the row unticks and keeps it out on other changes', async () => {
+  it('changes only the databases the row showed', async () => {
+    const appDb = encodeURIComponent('/data/app/app.db');
     const form = `key=${RESOURCE}&isEnabled=true&interval=1h&keepCount=2&keepDays=0`;
-    const unticked = await post(
-      '/backups/resources',
-      `${form}&hasDatabaseChoice=true`,
-    );
-    expect(unticked.statusCode).toBe(204);
     const readExcluded = async () =>
       (await settings.get('backups')).resources[RESOURCE].excludedDatabases;
-    expect(await readExcluded()).toEqual(['/data/app/app.db']);
+    await patchSettings({
+      backups: {
+        resources: {[RESOURCE]: {excludedDatabases: ['/data/gone.db']}},
+      },
+    });
+    const unticked = await post(
+      '/backups/resources',
+      `${form}&shownDatabases=${appDb}`,
+    );
+    expect(unticked.statusCode).toBe(204);
+    expect(await readExcluded()).toEqual(['/data/gone.db', '/data/app/app.db']);
     await post('/backups/resources', form);
-    expect(await readExcluded()).toEqual(['/data/app/app.db']);
+    expect(await readExcluded()).toEqual(['/data/gone.db', '/data/app/app.db']);
     await post(
       '/backups/resources',
-      `${form}&hasDatabaseChoice=true&databases=${encodeURIComponent('/data/app/app.db')}`,
+      `${form}&shownDatabases=${appDb}&databases=${appDb}`,
     );
-    expect(await readExcluded()).toEqual([]);
+    expect(await readExcluded()).toEqual(['/data/gone.db']);
   });
 
   it('refuses a malformed resource key', async () => {

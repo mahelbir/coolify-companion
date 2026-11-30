@@ -32,6 +32,7 @@ import {
   checkboxField,
   intervalField,
   listField,
+  mergeExclusions,
 } from '../../lib/settings-fields.js';
 import {patchSettings} from '../../lib/settings.js';
 
@@ -83,16 +84,18 @@ const settingsBodySchema = z
       : body,
   );
 
+const databaseListField = listField(
+  z.array(z.string().max(MAX_PATH_LENGTH)).max(MAX_DATABASES),
+);
+
 const resourceBodySchema = z.object({
   key: keyField,
   isEnabled: checkboxField,
   interval: intervalField,
   keepCount: z.coerce.number().int().min(0).max(MAX_KEEP),
   keepDays: z.coerce.number().int().min(0).max(MAX_KEEP),
-  hasDatabaseChoice: checkboxField,
-  databases: listField(
-    z.array(z.string().max(MAX_PATH_LENGTH)).max(MAX_DATABASES),
-  ),
+  shownDatabases: databaseListField,
+  databases: databaseListField,
 });
 
 const keyBodySchema = z.object({key: keyField});
@@ -104,16 +107,6 @@ function describeOverview(backups) {
     isScanning: isScanning(),
     run: describeRunActivity(backups),
   };
-}
-
-function toExcludedDatabases(row, {hasDatabaseChoice, databases}) {
-  if (!hasDatabaseChoice) {
-    return row.settings.excludedDatabases;
-  }
-  const included = new Set(databases);
-  return row.databases
-    .map(database => database.path)
-    .filter(databasePath => !included.has(databasePath));
 }
 
 function rejectMissing(reply) {
@@ -170,23 +163,23 @@ export default async function backupsRoutes(fastify) {
     '/resources',
     {schema: {body: resourceBodySchema}},
     async (request, reply) => {
-      const {key, hasDatabaseChoice, databases, ...choices} = request.body;
+      const {key, shownDatabases, databases, ...choices} = request.body;
       const row = await loadBackupRow(key);
       if (row === null) {
         reply.trigger(LIST_REFRESH_EVENT);
         return rejectMissing(reply);
       }
-      const excludedDatabases = toExcludedDatabases(row, {
-        hasDatabaseChoice,
-        databases,
-      });
+      const excludedDatabases = mergeExclusions(
+        row.settings.excludedDatabases,
+        {shown: shownDatabases, checked: databases},
+      );
       await patchSettings({
         backups: {
           resources: {
             [key]: {
               ...choices,
               excludedDatabases,
-              ...(hasDatabaseChoice && {onlyServices: null}),
+              ...(shownDatabases.length > 0 && {onlyServices: null}),
             },
           },
         },

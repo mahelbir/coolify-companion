@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import {isPlainObject} from 'es-toolkit';
+import {isPlainObject, uniq} from 'es-toolkit';
 import ms from 'ms';
 import {z} from 'zod';
 import {TASK_INTERVAL_MS} from './tasks.js';
@@ -55,6 +55,15 @@ export function migrateServiceEntries(value, toResourceEntry) {
       : resource;
   }
   return {...value, resources};
+}
+
+export function mergeExclusions(saved, {shown, checked}) {
+  const shownItems = new Set(shown);
+  const checkedItems = new Set(checked);
+  return uniq([
+    ...saved.filter(item => !shownItems.has(item)),
+    ...shown.filter(item => !checkedItems.has(item)),
+  ]);
 }
 
 export function listField(arraySchema) {
