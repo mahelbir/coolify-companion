@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import {orderBy, uniqBy} from 'es-toolkit';
 import {RULE_ACTIONS} from './rule-input.js';
 import {parsePortSpec} from './ports.js';
 import {isAddressOrCidr} from './ufw-status.js';
@@ -15,7 +16,7 @@ const MAX_TEMPLATE_DEPTH = 10;
 const MAX_TEMPLATES = 100;
 const MAX_TEMPLATE_BYTES = 4096;
 const PLACEHOLDER_PATTERN = /^\$\d+$/;
-const ASSIGNMENT_PATTERN = /^\$\d+=/;
+const RULE_START_PATTERN = new RegExp(`^(?:${RULE_ACTIONS.join('|')}):`);
 const TEMPLATE_NAME_PATTERN = /^[\w.@+-]{1,64}$/;
 const TEMPLATE_PROTOCOLS = Object.freeze({tcp: 'tcp', udp: 'udp', both: 'any'});
 
@@ -32,14 +33,12 @@ function isTemplateSource(value) {
 }
 
 function readRuleLine(text) {
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (line === '' || line.startsWith('#') || ASSIGNMENT_PATTERN.test(line)) {
-      continue;
-    }
-    return line;
-  }
-  return null;
+  return (
+    text
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .find(line => RULE_START_PATTERN.test(line)) ?? null
+  );
 }
 
 function splitPortAndSource(middle) {
@@ -136,6 +135,27 @@ export function pickTemplateFiles(dir, findOutput) {
     .slice(0, MAX_TEMPLATES);
 }
 
+function toRuleKey({action, port, source, protocol}) {
+  return [action, port, source, protocol].join(':');
+}
+
+export function dropAliasTemplates(templates) {
+  const preferred = orderBy(
+    templates,
+    [
+      template => template.tree === TemplateTree.CUSTOM,
+      template => template.name.length,
+      template => template.name,
+    ],
+    ['desc', 'desc', 'asc'],
+  );
+  return orderBy(
+    uniqBy(preferred, toRuleKey),
+    [template => template.name],
+    ['asc'],
+  );
+}
+
 export async function loadTemplates({exec, containerId, env}) {
   const dir = toTemplatesDir(env);
   const listing = await exec(containerId, buildFindTemplatesArgv(dir));
@@ -152,5 +172,5 @@ export async function loadTemplates({exec, containerId, env}) {
       return parsed && {name: file.name, tree: file.tree, ...parsed};
     }),
   );
-  return loaded.filter(Boolean);
+  return dropAliasTemplates(loaded.filter(Boolean));
 }

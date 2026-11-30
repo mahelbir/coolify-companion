@@ -7,6 +7,7 @@ import {
 import {
   buildFindTemplatesArgv,
   DEFAULT_TEMPLATES_DIR,
+  dropAliasTemplates,
   loadTemplates,
   parseTemplateText,
   pickTemplateFiles,
@@ -37,6 +38,14 @@ deny:80:any:tcp
       source: '10.0.0.0/8',
       protocol: 'any',
       hasPlaceholders: false,
+    });
+  });
+
+  it('skips lines of a newer template syntax before the rule', () => {
+    const text = 'alias: pg, postgres\nport=5432\nallow:5432:$1:tcp\n';
+    expect(parseTemplateText(text)).toMatchObject({
+      action: 'allow',
+      port: '5432',
     });
   });
 
@@ -119,6 +128,35 @@ describe('template files', () => {
     expect(templates[0]).toMatchObject({tree: 'custom', source: '1.2.3.4/24'});
     expect(calls[0]).toEqual(buildFindTemplatesArgv('/t'));
     expect(calls.every(Array.isArray)).toBe(true);
+  });
+});
+
+describe('dropAliasTemplates', () => {
+  function template(name, rule, tree = 'default') {
+    return {name, tree, ...parseTemplateText(rule)};
+  }
+
+  it('keeps the longest name of templates with the same rule', () => {
+    const kept = dropAliasTemplates([
+      template('pg', 'allow:5432:$1:tcp'),
+      template('postgresql', 'allow:5432:$1:tcp'),
+      template('postgres', 'allow:5432:$1:tcp'),
+      template('redis', 'allow:6379:$1:tcp'),
+      template('pg-office', 'allow:5432:10.0.0.0/8:tcp'),
+    ]);
+    expect(kept.map(item => item.name)).toEqual([
+      'pg-office',
+      'postgresql',
+      'redis',
+    ]);
+  });
+
+  it('prefers a custom template over a longer default one', () => {
+    const kept = dropAliasTemplates([
+      template('postgresql', 'allow:5432:$1:tcp'),
+      template('db', 'allow:5432:$1:tcp', 'custom'),
+    ]);
+    expect(kept.map(item => item.name)).toEqual(['db']);
   });
 });
 
