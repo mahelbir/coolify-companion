@@ -68,14 +68,21 @@ export function describeStatus({
 
 export function toImageGroups(services, {setting, repoDigests}) {
   return Object.entries(groupBy(services, service => service.image)).map(
-    ([image, group]) => ({
-      image,
-      services: group.map(service => service.service),
-      isLocked: group.every(service => isLockedContainer(service, repoDigests)),
-      isIncluded: group.some(
-        service => !isServiceExcluded(setting, service.service),
-      ),
-    }),
+    ([image, group]) => {
+      const names = group.map(service => service.service);
+      const includedNames = names.filter(
+        name => !isServiceExcluded(setting, name),
+      );
+      return {
+        image,
+        services: names,
+        tickedServices: includedNames.length > 0 ? includedNames : names,
+        isLocked: group.every(service =>
+          isLockedContainer(service, repoDigests),
+        ),
+        isIncluded: includedNames.length > 0,
+      };
+    },
   );
 }
 

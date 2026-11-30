@@ -27,7 +27,7 @@
   {% for image in row.images %}
   <div class="flex min-w-0 items-start gap-2" title="{{ 'Built locally: the image cannot be pulled' if image.isLocked else '' }}">
     {% if not image.isLocked %}{% for service in image.services %}<input type="hidden" name="shownServices" value="{{ service }}">{% endfor %}{% endif %}
-    {{ checkbox(row.id + '-image-' + loop.index, 'services', image.isIncluded and not image.isLocked, '', image.isLocked, {'aria-label': 'Check ' + image.image}, image.services | join(',')) }}
+    {{ checkbox(row.id + '-image-' + loop.index, 'services', image.isIncluded and not image.isLocked, '', image.isLocked, {'aria-label': 'Check ' + image.image}, image.tickedServices | join(',')) }}
     {{ imageLabel(image, row.images.length > 1) }}
   </div>
   {% endfor %}

@@ -87,18 +87,31 @@ describe('buildUpdateRows', () => {
       {
         image: 'web:latest',
         services: ['web', 'migrate'],
+        tickedServices: ['web', 'migrate'],
         isLocked: false,
         isIncluded: true,
       },
       {
         image: 'postgres:17',
         services: ['db'],
+        tickedServices: ['db'],
         isLocked: false,
         isIncluded: false,
       },
     ]);
     expect(shop.hasImageChoice).toBe(true);
     expect(build()[2].hasImageChoice).toBe(false);
+  });
+
+  it('ticks a shared image for only its included services', () => {
+    const [shop] = build({
+      resources: {p1: {isEnabled: true, excludedServices: ['migrate']}},
+    });
+    expect(shop.images[0]).toMatchObject({
+      services: ['web', 'migrate'],
+      tickedServices: ['web'],
+      isIncluded: true,
+    });
   });
 
   it('says when an enabled resource has no image left to check', () => {
