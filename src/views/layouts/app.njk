@@ -4,33 +4,52 @@
 {% macro brand() %}
 <div class="flex min-w-0 items-center gap-2.5">
   <a href="/settings" tabindex="-1" aria-hidden="true" class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-coollabs dark:bg-white/[0.06] dark:text-brand-light">{{ icon('layers', 'size-[18px]') }}</a>
-  <a href="/settings" class="truncate text-[13px] font-semibold text-black dark:text-fg">Coolify Companion</a>
+  <a href="/settings" class="truncate text-[15px] font-semibold tracking-tight text-black dark:text-white">Coolify Companion</a>
 </div>
 {% endmacro %}
 
 {% block body %}
 <div x-data="{ isMenuOpen: false }" class="app-shell">
-  <header class="app-topbar fixed inset-x-0 top-0 z-50 hidden h-12 items-center border-b border-neutral-200/60 bg-white/95 backdrop-blur lg:flex dark:border-white/[0.06] dark:bg-panel/95">
-    <div class="flex min-w-56 shrink-0 items-center px-4">{{ brand() }}</div>
+  <header class="app-topbar fixed inset-x-0 top-0 z-50 hidden h-12 items-center bg-white/95 backdrop-blur lg:flex dark:bg-panel/95">
+    <div class="app-topbar-brand flex h-full w-56 shrink-0 items-center border-r border-black/[0.06] bg-neutral-50 px-4 dark:border-white/[0.04] dark:bg-app">{{ brand() }}</div>
+    <div class="flex h-full min-w-0 flex-1 items-center border-b border-black/[0.06] pr-4 pl-3 dark:border-white/[0.04]"></div>
   </header>
 
-  <aside class="app-sidebar hidden border-r border-neutral-200/60 bg-white lg:fixed lg:top-12 lg:bottom-0 lg:left-0 lg:z-40 lg:flex lg:w-56 lg:flex-col dark:border-white/[0.06] dark:bg-panel">
+  <aside class="app-sidebar hidden bg-neutral-50 lg:fixed lg:top-12 lg:bottom-0 lg:left-0 lg:z-40 lg:flex lg:w-56 lg:flex-col dark:bg-app">
     {% include "components/sidebar.njk" %}
   </aside>
 
   <div class="sticky top-0 z-40 flex items-center justify-between gap-x-4 border-b border-neutral-200/60 bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-6 lg:hidden dark:border-white/[0.06] dark:bg-panel/95">
     {{ brand() }}
-    <button type="button" @click="isMenuOpen = true" class="icon-button" aria-label="Open menu">{{ icon('unordered-list', 'size-5') }}</button>
+    <button type="button" @click="isMenuOpen = true" aria-label="Open menu"
+      class="-mr-1 flex size-9 items-center justify-center rounded-md text-neutral-500 transition-transform duration-100 ease-out hover:bg-neutral-100 hover:text-black active:scale-90 dark:text-fg-dim dark:hover:bg-white/[0.06] dark:hover:text-fg">
+      <svg class="size-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="14" rx="4" stroke="currentColor" stroke-width="1.6" />
+        <path d="M16 9v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      </svg>
+    </button>
   </div>
 
-  <div x-show="isMenuOpen" x-cloak class="fixed inset-0 z-[60] lg:hidden" @keydown.escape.window="isMenuOpen = false">
-    <div class="absolute inset-0 bg-black/40" @click="isMenuOpen = false"></div>
-    <div x-show="isMenuOpen" x-trap.inert.noscroll="isMenuOpen" x-transition:enter="transition ease-out duration-150" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0"
-      role="dialog" aria-modal="true" aria-label="Menu" class="absolute inset-y-0 left-0 flex w-64 flex-col bg-white dark:bg-panel">
-      <div class="flex items-center justify-end px-4 py-3">
-        <button type="button" @click="isMenuOpen = false" class="icon-button" aria-label="Close menu">{{ icon('x', 'size-4') }}</button>
+  <div class="mobile-sidebar-sheet relative z-[1000] lg:hidden" @keydown.escape.window="isMenuOpen = false">
+    <div class="fixed inset-0 bg-black/50" x-show="isMenuOpen" x-cloak @click="isMenuOpen = false"
+      x-transition:enter="transition-opacity ease-out duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+      x-transition:leave="transition-opacity ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"></div>
+    <div class="fixed inset-y-0 right-0 flex" :class="!isMenuOpen && 'pointer-events-none'">
+      <div x-show="isMenuOpen" x-cloak x-trap.inert.noscroll="isMenuOpen" role="dialog" aria-modal="true" aria-label="Menu"
+        x-transition:enter="transform transition ease-[cubic-bezier(0.32,0.72,0,1)] duration-300" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0"
+        x-transition:leave="transform transition ease-in duration-200" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full"
+        class="relative flex h-full w-72 max-w-[85vw] min-w-0 flex-col overflow-hidden rounded-l-2xl border-l border-neutral-200 bg-white shadow-[-8px_0_30px_-6px_rgba(0,0,0,0.18)] dark:border-white/[0.12] dark:bg-panel dark:shadow-[-8px_0_30px_-4px_rgba(0,0,0,0.5)]">
+        <div class="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-neutral-200 px-4 dark:border-white/[0.06]">
+          {{ brand() }}
+          <button type="button" @click="isMenuOpen = false" aria-label="Close menu"
+            class="-mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-black active:scale-95 dark:text-fg-dim dark:hover:bg-white/[0.06] dark:hover:text-fg">
+            {{ icon('x', 'size-5') }}
+          </button>
+        </div>
+        <div class="scrollbar flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto pb-2">
+          {% include "components/sidebar.njk" %}
+        </div>
       </div>
-      {% include "components/sidebar.njk" %}
     </div>
   </div>
 

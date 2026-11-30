@@ -1,6 +1,6 @@
 {% from "components/ui.njk" import icon %}
-<nav class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3" aria-label="Main">
-  <ul role="list" class="flex flex-col gap-y-0.5">
+<nav class="sidebar-nav flex min-h-0 flex-1 flex-col border-r border-black/[0.06] px-2 pt-2 lg:px-3 dark:border-white/[0.04]" aria-label="Main">
+  <ul role="list" class="sidebar-menu -mx-1 flex min-h-0 flex-1 flex-col gap-y-0.5 overflow-y-auto px-1 pb-2">
     {% for item in nav.main %}
     <li>
       <a href="{{ item.href }}" class="menu-item{% if item.isActive %} menu-item-active{% endif %}"{% if item.isActive %} aria-current="page"{% endif %}>
@@ -10,7 +10,7 @@
     </li>
     {% endfor %}
   </ul>
-  <ul role="list" class="mt-auto flex flex-col gap-y-0.5 border-t border-neutral-200 pt-2 dark:border-white/[0.06]">
+  <ul role="list" class="sidebar-footer -mx-2 flex shrink-0 flex-col gap-y-0.5 border-t border-neutral-200 px-2 py-2 lg:-mx-3 lg:px-3 dark:border-white/[0.06]">
     {% if coolifyPublicUrl %}
     <li>
       <a href="{{ coolifyPublicUrl }}" target="_blank" rel="noopener" class="menu-item">

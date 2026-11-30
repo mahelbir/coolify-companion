@@ -5,17 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#101010" id="theme-color-meta">
   <meta name="htmx-config" content='{"includeIndicatorCSS": false, "noSwap": [204, 304, "4xx", "5xx"]}'>
   <title>{% if title %}{{ title }} | {% endif %}Coolify Companion</title>
   <script nonce="{{ cspNonce }}">
     (() => {
+      const root = document.documentElement;
+      window.applyTheme = theme => {
+        const isDark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        root.classList.toggle('dark', isDark);
+        root.dataset.theme = isDark ? 'dark' : 'light';
+        document.getElementById('theme-color-meta')?.setAttribute('content', isDark ? '#101010' : '#ffffff');
+      };
       let theme = 'dark';
       try {
         theme = localStorage.getItem('theme') || 'dark';
       } catch {}
-      const isDark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-      document.documentElement.classList.toggle('dark', isDark);
-      document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+      window.applyTheme(theme);
+      const markScrolled = () => root.classList.toggle('is-scrolled', window.scrollY > 2);
+      window.addEventListener('scroll', markScrolled, {passive: true});
+      markScrolled();
     })();
   </script>
   <link rel="icon" href="{{ assetUrl('favicon.svg') }}" type="image/svg+xml">

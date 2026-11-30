@@ -28,9 +28,7 @@
       apply(value) {
         this.theme = value;
         try { localStorage.setItem('theme', value); } catch {}
-        const isDark = value === 'dark' || (value === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.classList.toggle('dark', isDark);
-        document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+        applyTheme(value);
       }
     }" class="view-toggle w-fit gap-0.5 p-0.5" role="radiogroup" aria-label="Theme">
     {% for option in themes %}
