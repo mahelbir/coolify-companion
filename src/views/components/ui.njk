@@ -103,7 +103,13 @@
 {%- endmacro %}
 
 {% macro checkbox(id, name, isChecked=false, label='', isDisabled=false, attrs={}, value='true') %}
-<label for="{{ id }}" class="group inline-flex items-center gap-2.5 {{ 'cursor-not-allowed opacity-55' if isDisabled else 'cursor-pointer' }}">
+{% if label %}
+<div class="form-control group flex min-h-9 max-w-full items-center rounded-lg px-2.5 py-1.5 transition-colors {{ 'opacity-55' if isDisabled else 'cursor-pointer hover:bg-neutral-100/80 dark:hover:bg-white/[0.035]' }}">
+<label for="{{ id }}" class="label flex w-full max-w-full min-w-0 items-center gap-3 px-0 {{ 'cursor-not-allowed' if isDisabled else 'cursor-pointer' }}">
+  <span class="flex min-w-0 grow items-center gap-1.5 text-[12px] break-words text-neutral-600 dark:text-fg-dim">{{ label }}</span>
+{% else %}
+<label for="{{ id }}" class="group mb-0! inline-flex items-center {{ 'cursor-not-allowed opacity-55' if isDisabled else 'cursor-pointer' }}">
+{% endif %}
   <span class="relative flex size-[18px] shrink-0">
     <input type="checkbox" id="{{ id }}" name="{{ name }}" value="{{ value }}"{% if isChecked %} checked{% endif %}{% if isDisabled %} disabled{% endif %}{{ attributes(attrs) }}
       class="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer appearance-none opacity-0 disabled:cursor-not-allowed">
@@ -112,15 +118,17 @@
       <path d="m2.25 6.15 2.35 2.3 5.15-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   </span>
-  {% if label %}<span class="text-[12px] text-neutral-600 dark:text-fg-dim">{{ label }}</span>{% endif %}
 </label>
+{% if label %}</div>{% endif %}
 {% endmacro %}
 
 {% macro field(id, label, helper='') %}
-<div class="flex w-full flex-col gap-1.5">
-  <label for="{{ id }}" class="text-[12px] font-medium text-neutral-700 dark:text-fg">{{ label }}</label>
+<div class="w-full">
+  <div class="mb-1.5 flex h-4 w-full items-center gap-1.5">
+    <label for="{{ id }}" class="mb-0! flex items-center gap-1 text-sm leading-4 font-medium">{{ label }}</label>
+  </div>
   {{ caller() }}
-  {% if helper %}<p class="text-[11px] text-neutral-500 dark:text-fg-faint">{{ helper }}</p>{% endif %}
+  {% if helper %}<p class="mt-1.5 text-[11px] text-neutral-500 dark:text-fg-faint">{{ helper }}</p>{% endif %}
 </div>
 {% endmacro %}
 

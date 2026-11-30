@@ -70,7 +70,7 @@
     {% endcall %}
     {% call field('rule-source', 'Source') %}
     <input id="rule-source" name="source" class="input w-full font-mono" maxlength="64" autocomplete="off" spellcheck="false" placeholder="any" x-model="source" x-ref="source">
-    <div class="{{ segmented.group }}" role="group" aria-label="Source shortcuts">
+    <div class="{{ segmented.group }} mt-1.5" role="group" aria-label="Source shortcuts">
       {% for shortcut in sourceShortcuts %}
       <button type="button" class="{{ segmented.item }}" @click="source = {{ shortcut.value | dump }}"
         :class="isSource({{ shortcut.value | dump }}) ? '{{ segmented.active }}' : '{{ segmented.idle }}'"

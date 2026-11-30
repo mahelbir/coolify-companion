@@ -2,7 +2,7 @@
 {% from "components/ui.njk" import callout, field %}
 
 {% block body %}
-<section class="auth-shell">
+<section class="auth-shell application-settings-form">
   <div class="auth-shell-content">
     <div class="auth-card">
       <div class="auth-card-heading">
@@ -13,6 +13,7 @@
         <form action="/login" method="post" class="flex flex-col gap-4">
           <input type="hidden" name="_csrf" value="{{ csrfToken }}">
           <input type="hidden" name="next" value="{{ next }}">
+          <input type="text" value="coolify-companion" autocomplete="username" class="hidden" tabindex="-1" aria-hidden="true">
           {% if error %}{% call callout('danger', error) %}Check the value in Coolify's environment variables.{% endcall %}{% endif %}
           {% call field('password', 'Password') %}
           <input id="password" name="password" type="password" class="input" autocomplete="current-password" required autofocus>
