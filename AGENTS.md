@@ -42,8 +42,9 @@ user-facing text is English.
 - A list page renders its list block in its own template; when `request.htmxTarget` names that block, the route
   renders only the block. The search box sits outside the swapped block so typing keeps focus.
 - A control that saves on change posts at once, keeps only its latest queued request and swaps nothing; the page
-  keeps what the user picked. When counts change, the route fires the list's refresh event instead. Unsafe requests
-  are sent with keepalive so a save outlives a page change (`public/assets/busy.js`).
+  keeps what the user picked. When counts change, the route fires the list's refresh event instead. Small unsafe
+  requests are sent with keepalive, which browsers cap in size, so a save outlives a page change
+  (`public/assets/busy.js`).
 - The look is Coolify's: reuse its utility classes (`button`, `input`, `box`, `menu-item`, `data-table`, …) and
   copy markup from Coolify views when a component is missing. Coolify's CSS keys on wrapper classes (layer card,
   form wrapper, sidebar nav, mobile sheet), so port a component's whole structure, not only its leaf classes. On
