@@ -330,6 +330,37 @@ describe('createUpdateChecker', () => {
     expect(harness.written.p1.result).toBe(CheckResult.DEPLOY_QUEUED);
   });
 
+  it('checks a queued deploy without deploying it again', async () => {
+    const containers = [
+      makeContainer('p1', 'web', {image: 'web:1'}),
+      makeContainer('p2', 'app', {image: 'app:1'}),
+    ];
+    const queued = {
+      checkedAt: new Date(NOW - 11 * 60 * 1000).toISOString(),
+      result: CheckResult.DEPLOY_QUEUED,
+    };
+    const harness = createHarness({
+      containers,
+      records: {p1: queued, p2: queued},
+      latestIds: {'web:1': 'sha256:new'},
+    });
+    expect(await harness.checker.runScheduled()).toBe(2);
+    expect(harness.deploys).toEqual([]);
+    expect(harness.written.p1).toMatchObject({
+      result: CheckResult.OUTDATED,
+      message: expect.stringContaining('has not started the newer image'),
+    });
+    expect(harness.written.p2.result).toBe(CheckResult.UP_TO_DATE);
+
+    const manual = createHarness({
+      containers,
+      records: {p1: queued},
+      latestIds: {'web:1': 'sha256:new'},
+    });
+    await manual.checker.checkNow('p1').done;
+    expect(manual.deploys).toEqual(['p1']);
+  });
+
   it('keeps pulls and deploys within their limits', async () => {
     const containers = Array.from({length: 12}, (_, index) =>
       makeContainer(`p${index}`, 'web', {image: `img-${index}:1`}),

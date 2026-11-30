@@ -9,6 +9,8 @@ import {CheckResult} from './state-schema.js';
 export const PULL_LIMIT = 2;
 export const DEPLOY_LIMIT = 3;
 const DEPLOY_QUEUED_MESSAGE = 'Deploy queued.';
+const DEPLOY_PENDING_MESSAGE =
+  'The redeploy has not started the newer image yet. A later check redeploys again.';
 const NOT_RUNNING_MESSAGE = 'The resource is not running.';
 const NOTHING_TO_CHECK_MESSAGE =
   'No image of this resource can be checked: each one is built locally or left out.';
@@ -61,13 +63,11 @@ export function selectDueResources({
       return [];
     }
     const services = selectCheckedServices(resource, setting, repoDigests);
-    const isResourceDue = isDue({
-      record: records[resource.key],
-      interval: setting.interval,
-      now,
-    });
+    const record = records[resource.key];
+    const isResourceDue = isDue({record, interval: setting.interval, now});
+    const isDeployCheck = record?.result === CheckResult.DEPLOY_QUEUED;
     return services.length > 0 && isResourceDue
-      ? [{...resource, services}]
+      ? [{...resource, services, isDeployCheck}]
       : [];
   });
 }
@@ -185,6 +185,14 @@ export function createUpdateChecker({
       } else if (candidate.imageIds.some(id => id !== outcome.latestId)) {
         isOutdated = true;
       }
+    }
+    if (isOutdated && resource.isDeployCheck) {
+      return record(
+        resource.key,
+        at,
+        CheckResult.OUTDATED,
+        DEPLOY_PENDING_MESSAGE,
+      );
     }
     if (isOutdated) {
       try {

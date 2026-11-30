@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
+  DEPLOY_CHECK_MS,
   getWaitMs,
   isDue,
   RETRY_MS,
@@ -19,14 +20,14 @@ describe('getWaitMs', () => {
     expect(getWaitMs(DAY_MS, CheckResult.UP_TO_DATE)).toBe(DAY_MS);
   });
 
-  it('retries an outdated, queued or failed service within an hour', () => {
-    for (const result of [
-      CheckResult.OUTDATED,
-      CheckResult.DEPLOY_QUEUED,
-      CheckResult.ERROR,
-    ]) {
+  it('retries an outdated or failed resource within an hour', () => {
+    for (const result of [CheckResult.OUTDATED, CheckResult.ERROR]) {
       expect(getWaitMs(DAY_MS, result)).toBe(RETRY_MS);
     }
+  });
+
+  it('checks a queued deploy again soon', () => {
+    expect(getWaitMs(DAY_MS, CheckResult.DEPLOY_QUEUED)).toBe(DEPLOY_CHECK_MS);
   });
 
   it('keeps an interval shorter than the retry', () => {
