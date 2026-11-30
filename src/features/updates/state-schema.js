@@ -1,4 +1,6 @@
+import {maxBy} from 'es-toolkit';
 import {z} from 'zod';
+import {migrateServiceEntries} from '../../lib/settings-fields.js';
 
 export const CheckResult = Object.freeze({
   UP_TO_DATE: 'up-to-date',
@@ -18,9 +20,19 @@ const runErrorSchema = z.object({
   message: z.string(),
 });
 
+function toResourceRecord(services) {
+  const records = services
+    .map(({setting}) => recordSchema.safeParse(setting).data)
+    .filter(record => record && Number.isFinite(Date.parse(record.checkedAt)));
+  return maxBy(records, record => Date.parse(record.checkedAt));
+}
+
 export const updatesStateSchema = z
-  .object({
-    resources: z.record(z.string(), recordSchema).prefault({}),
-    tokenError: runErrorSchema.nullable().default(null),
-  })
+  .preprocess(
+    value => migrateServiceEntries(value, toResourceRecord),
+    z.object({
+      resources: z.record(z.string(), recordSchema).prefault({}),
+      tokenError: runErrorSchema.nullable().default(null),
+    }),
+  )
   .prefault({});

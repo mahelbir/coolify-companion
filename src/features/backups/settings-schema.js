@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {
   absolutePathField,
   intervalField,
-  migrateServiceSettings,
+  migrateServiceEntries,
   toIntervalMs,
 } from '../../lib/settings-fields.js';
 
@@ -41,7 +41,7 @@ function toResourceSettings(services) {
 
 export const backupsSettingsSchema = z
   .preprocess(
-    value => migrateServiceSettings(value, toResourceSettings),
+    value => migrateServiceEntries(value, toResourceSettings),
     z.object({
       readyPath: absolutePathField.default('/data/backup-ready'),
       coolifyBackupsPath: absolutePathField.default('/data/coolify/backups'),

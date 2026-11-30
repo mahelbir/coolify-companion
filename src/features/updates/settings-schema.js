@@ -2,7 +2,7 @@ import {minBy} from 'es-toolkit';
 import {z} from 'zod';
 import {
   intervalField,
-  migrateServiceSettings,
+  migrateServiceEntries,
   toIntervalMs,
 } from '../../lib/settings-fields.js';
 
@@ -40,7 +40,7 @@ export function isServiceExcluded(setting, service) {
 
 export const updatesSettingsSchema = z
   .preprocess(
-    value => migrateServiceSettings(value, toResourceSettings),
+    value => migrateServiceEntries(value, toResourceSettings),
     z.object({
       resources: z.record(z.string(), resourceSchema).prefault({}),
     }),

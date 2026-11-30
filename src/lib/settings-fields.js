@@ -28,7 +28,7 @@ export const checkboxField = z
   .optional()
   .transform(value => value === 'true');
 
-export function migrateServiceSettings(value, toResourceSettings) {
+export function migrateServiceEntries(value, toResourceEntry) {
   if (!isPlainObject(value) || !isPlainObject(value.services)) {
     return value;
   }
@@ -43,10 +43,9 @@ export function migrateServiceSettings(value, toResourceSettings) {
     }
   }
   const moved = Object.fromEntries(
-    [...byProject].map(([project, services]) => [
-      project,
-      toResourceSettings(services),
-    ]),
+    [...byProject]
+      .map(([project, services]) => [project, toResourceEntry(services)])
+      .filter(([, entry]) => entry !== undefined),
   );
   const saved = isPlainObject(value.resources) ? value.resources : {};
   const resources = {...moved};
