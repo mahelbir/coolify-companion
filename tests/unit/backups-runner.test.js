@@ -22,8 +22,9 @@ import {backupsStateSchema} from '../../src/features/backups/state-schema.js';
 const NOW_MS = 1_700_000_000_000;
 const READY = '/data/backup-ready';
 const WORK = '/data/.backup-ready-work';
-const KEY = 'app-uuid/web';
-const ENABLED_SERVICE = {services: {[KEY]: {isEnabled: true}}};
+const RESOURCE = 'app-uuid';
+const WEB = `${RESOURCE}/web`;
+const ENABLED = {resources: {[RESOURCE]: {isEnabled: true}}};
 
 let root;
 let clock;
@@ -75,6 +76,10 @@ function snapshotNames(databasePath) {
   return existsSync(dir) ? readdirSync(dir).sort() : [];
 }
 
+function foundPaths(key) {
+  return store.resources[key].databases.map(database => database.path);
+}
+
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'backups-run-'));
   clock = NOW_MS;
@@ -106,7 +111,7 @@ describe('backups run', () => {
     mkdirSync(local(`${WORK}/leftover`), {recursive: true});
     writeFileSync(local(`${WORK}/CACHEDIR.TAG`), 'old');
     writeFileSync(local(`${WORK}/leftover/file`), 'x');
-    await createRunner({settings: ENABLED_SERVICE}).run();
+    await createRunner({settings: ENABLED}).run();
     expect(readdirSync(local(WORK))).toEqual(['CACHEDIR.TAG']);
     expect(readFileSync(local(`${WORK}/CACHEDIR.TAG`), 'utf8')).toContain(
       'Signature: 8a477f597d28d172789f06886806bc55',
@@ -116,7 +121,7 @@ describe('backups run', () => {
   it('refuses a work folder it did not create', async () => {
     mkdirSync(local(WORK), {recursive: true});
     writeFileSync(local(`${WORK}/precious`), 'x');
-    const result = await createRunner({settings: ENABLED_SERVICE}).run();
+    const result = await createRunner({settings: ENABLED}).run();
     expect(result.errors[0]).toContain('Work folder not ready');
     expect(existsSync(local(`${WORK}/precious`))).toBe(true);
   });
@@ -143,18 +148,20 @@ describe('backups run', () => {
     expect(existsSync(local(`${READY}/coolify/app/dump.gz`))).toBe(false);
   });
 
-  it('snapshots enabled services when due and applies retention after the hold', async () => {
+  it('snapshots enabled resources when due and applies retention after the hold', async () => {
     createSqliteFile('/data/app/app.db');
     const runner = createRunner({
       settings: {
-        services: {[KEY]: {isEnabled: true, interval: '1h', keepCount: 2}},
+        resources: {
+          [RESOURCE]: {isEnabled: true, interval: '1h', keepCount: 2},
+        },
       },
-      containers: [container(KEY, ['/data/app'])],
+      containers: [container(WEB, ['/data/app'])],
     });
     await runner.run();
     expect(snapshotNames('/data/app/app.db')).toEqual(['1700000000-app.db']);
-    expect(store.services[KEY]).toMatchObject({
-      databases: ['/data/app/app.db'],
+    expect(store.resources[RESOURCE]).toMatchObject({
+      databases: [{path: '/data/app/app.db', services: ['web']}],
       lastSnapshot: {status: 'success'},
     });
 
@@ -176,59 +183,88 @@ describe('backups run', () => {
     expect(snapshotNames('/data/app/app.db')).toHaveLength(2);
   });
 
-  it('ignores disabled services and snapshots a shared database once', async () => {
-    createSqliteFile('/data/shared/app.db');
+  it('snapshots each database of a resource once and skips the excluded ones', async () => {
+    createSqliteFile('/data/app/app.db');
+    createSqliteFile('/data/cache/cache.db');
     await createRunner({
       settings: {
-        services: {
-          [KEY]: {isEnabled: true},
-          'other/worker': {isEnabled: true},
-          'off/disabled': {isEnabled: false},
+        resources: {
+          [RESOURCE]: {
+            isEnabled: true,
+            excludedDatabases: ['/data/cache/cache.db'],
+          },
         },
       },
       containers: [
-        container(KEY, ['/data/shared']),
+        container(WEB, ['/data/app']),
+        container(`${RESOURCE}/worker`, ['/data/app', '/data/cache']),
+      ],
+    }).run();
+    expect(store.resources[RESOURCE].databases).toEqual([
+      {path: '/data/app/app.db', services: ['web', 'worker']},
+      {path: '/data/cache/cache.db', services: ['worker']},
+    ]);
+    expect(snapshotNames('/data/app/app.db')).toHaveLength(1);
+    expect(snapshotNames('/data/cache/cache.db')).toEqual([]);
+    expect(store.resources[RESOURCE].lastSnapshot).toMatchObject({
+      status: 'success',
+      message: '1 snapshot taken',
+    });
+  });
+
+  it('ignores disabled resources and snapshots a shared database once', async () => {
+    createSqliteFile('/data/shared/app.db');
+    await createRunner({
+      settings: {
+        resources: {
+          [RESOURCE]: {isEnabled: true},
+          other: {isEnabled: true},
+          off: {isEnabled: false},
+        },
+      },
+      containers: [
+        container(WEB, ['/data/shared']),
         container('other/worker', ['/data/shared']),
         container('off/disabled', ['/data/off']),
       ],
     }).run();
     expect(snapshotNames('/data/shared/app.db')).toHaveLength(1);
-    expect(store.services['off/disabled']).toBeUndefined();
+    expect(store.resources.off).toBeUndefined();
   });
 
-  it('records an error when an enabled service has no database or container', async () => {
+  it('records an error when an enabled resource has no database or container', async () => {
     const result = await createRunner({
       settings: {
-        services: {[KEY]: {isEnabled: true}, 'gone/web': {isEnabled: true}},
+        resources: {[RESOURCE]: {isEnabled: true}, gone: {isEnabled: true}},
       },
-      containers: [container(KEY, ['/data/empty'])],
+      containers: [container(WEB, ['/data/empty'])],
     }).run();
     expect(result.errors).toEqual([
-      `${KEY}: No SQLite database was found in its mounts`,
-      'gone/web: No container of this service was found',
+      `${RESOURCE}: No SQLite database was found in its mounts`,
+      'gone: No container of this resource was found',
     ]);
-    expect(store.services[KEY].lastSnapshot.status).toBe('error');
+    expect(store.resources[RESOURCE].lastSnapshot.status).toBe('error');
   });
 
   it('records an error when Docker is unreachable', async () => {
     const result = await createRunner({
-      settings: {services: {[KEY]: {isEnabled: true}}},
+      settings: ENABLED,
       listContainers: async () => {
         throw new Error('connect ENOENT /var/run/docker.sock');
       },
     }).run();
     expect(result.errors[0]).toContain('SQLite snapshots skipped');
-    expect(store.services[KEY].lastSnapshot.status).toBe('error');
+    expect(store.resources[RESOURCE].lastSnapshot.status).toBe('error');
   });
 
-  it('forces a snapshot for one service on demand', async () => {
+  it('forces a snapshot for one resource on demand', async () => {
     createSqliteFile('/data/app/app.db');
     const runner = createRunner({
-      containers: [container(KEY, ['/data/app'])],
+      containers: [container(WEB, ['/data/app'])],
     });
-    await runner.run({serviceKey: KEY, isForced: true});
+    await runner.run({resourceKey: RESOURCE, isForced: true});
     clock += 2000;
-    await runner.run({serviceKey: KEY, isForced: true});
+    await runner.run({resourceKey: RESOURCE, isForced: true});
     expect(snapshotNames('/data/app/app.db')).toEqual([
       '1700000000-app.db',
       '1700000002-app.db',
@@ -256,26 +292,27 @@ describe('backups run', () => {
 
   it('rediscovers databases only when a snapshot may be due', async () => {
     createSqliteFile('/data/app/app.db');
-    const settings = {
-      services: {[KEY]: {isEnabled: true, interval: '1h', keepCount: 1}},
-    };
     const runner = createRunner({
-      settings,
-      containers: [container(KEY, ['/data/app'])],
+      settings: {
+        resources: {
+          [RESOURCE]: {isEnabled: true, interval: '1h', keepCount: 1},
+        },
+      },
+      containers: [container(WEB, ['/data/app'])],
     });
     await runner.run();
-    expect(store.services[KEY].scannedAt).toBe(NOW_MS);
+    expect(store.resources[RESOURCE].scannedAt).toBe(NOW_MS);
     createSqliteFile('/data/app/new.db');
 
     clock += 60 * 1000;
     await runner.run();
-    expect(store.services[KEY].scannedAt).toBe(NOW_MS);
-    expect(store.services[KEY].databases).toEqual(['/data/app/app.db']);
+    expect(store.resources[RESOURCE].scannedAt).toBe(NOW_MS);
+    expect(foundPaths(RESOURCE)).toEqual(['/data/app/app.db']);
 
     clock += 1000;
-    await runner.run({serviceKey: KEY, isForced: true});
-    expect(store.services[KEY].scannedAt).toBe(clock);
-    expect(store.services[KEY].databases).toEqual([
+    await runner.run({resourceKey: RESOURCE, isForced: true});
+    expect(store.resources[RESOURCE].scannedAt).toBe(clock);
+    expect(foundPaths(RESOURCE)).toEqual([
       '/data/app/app.db',
       '/data/app/new.db',
     ]);
@@ -283,7 +320,7 @@ describe('backups run', () => {
     clock += 60 * 60 * 1000;
     store.lastFinishedAt = clock - 60 * 1000;
     await runner.run();
-    expect(store.services[KEY].scannedAt).toBe(clock);
+    expect(store.resources[RESOURCE].scannedAt).toBe(clock);
     expect(snapshotNames('/data/app/new.db')).toHaveLength(2);
   });
 
@@ -292,13 +329,13 @@ describe('backups run', () => {
     mkdirSync(local(`${READY}/sqlite/data/app/app.db`), {recursive: true});
     writeFileSync(local(`${READY}/sqlite/data/app/app.db/1-app.db`), 'x');
     const result = await createRunner({
-      settings: {services: {[KEY]: {isEnabled: true, keepCount: 1}}},
-      containers: [container(KEY, ['/data/app'])],
+      settings: {resources: {[RESOURCE]: {isEnabled: true, keepCount: 1}}},
+      containers: [container(WEB, ['/data/app'])],
     }).run();
     expect(result.errors).toEqual([
       expect.stringContaining('holds files this panel did not write'),
     ]);
-    expect(store.services[KEY].lastSnapshot.status).toBe('error');
+    expect(store.resources[RESOURCE].lastSnapshot.status).toBe('error');
     expect(snapshotNames('/data/app/app.db')).toEqual(['1-app.db']);
     expect(existsSync(local(`${READY}/sqlite/.coolify-companion`))).toBe(false);
   });
@@ -306,8 +343,8 @@ describe('backups run', () => {
   it('marks the sqlite folder it creates', async () => {
     createSqliteFile('/data/app/app.db');
     await createRunner({
-      settings: {services: {[KEY]: {isEnabled: true}}},
-      containers: [container(KEY, ['/data/app'])],
+      settings: ENABLED,
+      containers: [container(WEB, ['/data/app'])],
     }).run();
     expect(existsSync(local(`${READY}/sqlite/.coolify-companion`))).toBe(true);
   });
@@ -316,13 +353,13 @@ describe('backups run', () => {
     'refuses %s as the stored ready folder',
     async readyPath => {
       const result = await createRunner({
-        settings: {readyPath, services: {[KEY]: {isEnabled: true}}},
-        containers: [container(KEY, ['/data/app'])],
+        settings: {...ENABLED, readyPath},
+        containers: [container(WEB, ['/data/app'])],
       }).run();
       expect(result.errors).toEqual([
         expect.stringContaining('Ready folder refused'),
       ]);
-      expect(store.services[KEY].lastSnapshot.status).toBe('error');
+      expect(store.resources[RESOURCE].lastSnapshot.status).toBe('error');
       expect(readdirSync(root)).toEqual([]);
     },
   );
@@ -331,7 +368,7 @@ describe('backups run', () => {
     mkdirSync(local('/data/coolify'), {recursive: true});
     symlinkSync(local('/data'), local('/ready'));
     const result = await createRunner({
-      settings: {...ENABLED_SERVICE, readyPath: '/ready'},
+      settings: {...ENABLED, readyPath: '/ready'},
     }).run();
     expect(result.errors).toEqual([
       expect.stringContaining('once symlinks are followed'),
@@ -343,11 +380,11 @@ describe('backups run', () => {
     symlinkSync(local('/mnt/volume/data'), local('/data'));
     createSqliteFile('/data/app/app.db');
     await createRunner({
-      settings: {services: {[KEY]: {isEnabled: true}}},
-      containers: [container(KEY, ['/data/app'])],
+      settings: ENABLED,
+      containers: [container(WEB, ['/data/app'])],
     }).run();
-    expect(store.services[KEY].databases).toEqual([
-      '/mnt/volume/data/app/app.db',
+    expect(store.resources[RESOURCE].databases).toEqual([
+      {path: '/mnt/volume/data/app/app.db', services: ['web']},
     ]);
     expect(
       readdirSync(
@@ -363,7 +400,7 @@ describe('backups run', () => {
     const outside = mkdtempSync(path.join(tmpdir(), 'backups-outside-'));
     try {
       symlinkSync(outside, local('/data'));
-      const result = await createRunner({settings: ENABLED_SERVICE}).run();
+      const result = await createRunner({settings: ENABLED}).run();
       expect(result.errors).toEqual([
         expect.stringContaining('leads outside the host root'),
       ]);
@@ -376,8 +413,8 @@ describe('backups run', () => {
   it('records a run that takes too long as an error', async () => {
     createSqliteFile('/data/app/app.db');
     const result = await createRunner({
-      settings: {services: {[KEY]: {isEnabled: true}}},
-      containers: [container(KEY, ['/data/app'])],
+      settings: ENABLED,
+      containers: [container(WEB, ['/data/app'])],
       runTimeoutMs: 50,
       copyDatabase: ({signal}) =>
         new Promise((resolve, reject) => {
@@ -387,24 +424,24 @@ describe('backups run', () => {
     expect(result.errors).toEqual([
       expect.stringContaining('The run took longer than 50 ms and was stopped'),
     ]);
-    expect(store.services[KEY].lastSnapshot.status).toBe('error');
+    expect(store.resources[RESOURCE].lastSnapshot.status).toBe('error');
     expect(store.lastFinishedAt).not.toBeNull();
     expect(snapshotNames('/data/app/app.db')).toEqual([]);
   });
 
-  it('scans every service and saves what it found', async () => {
+  it('scans every resource and saves what it found', async () => {
     createSqliteFile('/data/app/app.db');
     await createRunner({
       containers: [
-        container(KEY, ['/data/app']),
+        container(WEB, ['/data/app']),
         container('other/web', ['/data/none']),
       ],
     }).scan();
-    expect(store.services[KEY]).toMatchObject({
-      databases: ['/data/app/app.db'],
+    expect(store.resources[RESOURCE]).toMatchObject({
+      databases: [{path: '/data/app/app.db', services: ['web']}],
       scannedAt: NOW_MS,
     });
-    expect(store.services['other/web'].databases).toEqual([]);
+    expect(store.resources.other.databases).toEqual([]);
   });
 
   it('leaves the Coolify folders of other resources to them', async () => {
@@ -414,18 +451,18 @@ describe('backups run', () => {
     createSqliteFile('/data/tool/tool.db');
     await createRunner({
       containers: [
-        container(KEY, ['/data/coolify/applications/app-uuid']),
+        container(WEB, ['/data/coolify/applications/app-uuid']),
         container('other/web', ['/data/coolify/services/other']),
         container('backup-tool/app', ['/data']),
       ],
     }).scan();
-    expect(store.services[KEY].databases).toEqual([
+    expect(foundPaths(RESOURCE)).toEqual([
       '/data/coolify/applications/app-uuid/app.db',
     ]);
-    expect(store.services['other/web'].databases).toEqual([
+    expect(foundPaths('other')).toEqual([
       '/data/coolify/services/other/other.db',
     ]);
-    expect(store.services['backup-tool/app'].databases).toEqual([
+    expect(foundPaths('backup-tool')).toEqual([
       '/data/coolify/databases/gone-uuid/gone.db',
       '/data/tool/tool.db',
     ]);
@@ -434,26 +471,26 @@ describe('backups run', () => {
   it('looks inside named volumes only when volume scans are on', async () => {
     createSqliteFile('/var/lib/docker/volumes/app/_data/app.db');
     const volumeContainer = {
-      ...container(KEY, []),
+      ...container(WEB, []),
       mounts: [{Type: 'volume', Source: '/var/lib/docker/volumes/app/_data'}],
     };
     await createRunner({containers: [volumeContainer]}).scan();
-    expect(store.services[KEY].databases).toEqual([]);
+    expect(foundPaths(RESOURCE)).toEqual([]);
 
     await createRunner({
       settings: {isVolumeScanEnabled: true},
       containers: [volumeContainer],
     }).scan();
-    expect(store.services[KEY].databases).toEqual([
+    expect(foundPaths(RESOURCE)).toEqual([
       '/var/lib/docker/volumes/app/_data/app.db',
     ]);
   });
 
-  it('scans only the asked service and keeps the others', async () => {
+  it('scans only the asked resource and keeps the others', async () => {
     createSqliteFile('/data/app/app.db');
     const runner = createRunner({
       containers: [
-        container(KEY, ['/data/app']),
+        container(WEB, ['/data/app']),
         container('other/web', ['/data/none', '/data/gone']),
       ],
       resolveHostPath: async hostPath => {
@@ -463,16 +500,16 @@ describe('backups run', () => {
         return hostPath;
       },
     });
-    await runner.scan({serviceKey: 'other/web'});
-    expect(store.services[KEY]).toBeUndefined();
-    expect(store.services['other/web']).toMatchObject({
+    await runner.scan({resourceKey: 'other'});
+    expect(store.resources[RESOURCE]).toBeUndefined();
+    expect(store.resources.other).toMatchObject({
       databases: [],
       scannedAt: NOW_MS,
     });
-    expect(store.services['other/web'].scanError).toContain('/data/gone');
+    expect(store.resources.other.scanError).toContain('/data/gone');
 
-    expect(await runner.scan({serviceKey: 'ghost/web'})).toEqual({
-      errors: ['ghost/web: the service is not running'],
+    expect(await runner.scan({resourceKey: 'ghost'})).toEqual({
+      errors: ['ghost: the resource is not running'],
     });
   });
 });

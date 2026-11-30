@@ -7,10 +7,10 @@ import {
   isScanning,
   loadBackupRow,
   loadBackupRows,
-  loadServiceScan,
-  loadServiceStatus,
+  loadResourceScan,
+  loadResourceStatus,
+  startResourceScan,
   startScan,
-  startServiceScan,
   startSnapshot,
 } from '../../features/backups/service.js';
 import {
@@ -31,6 +31,7 @@ import {
   absolutePathField,
   checkboxField,
   intervalField,
+  listField,
 } from '../../lib/settings-fields.js';
 import {patchSettings} from '../../lib/settings.js';
 
@@ -40,17 +41,19 @@ const OVERVIEW = 'pages/backups/overview.njk';
 const SCAN_STATUS = 'pages/backups/scan-status.njk';
 const ROW = 'pages/backups/row.njk';
 const SNAPSHOT_STATUS = 'pages/backups/snapshot-status.njk';
-const SERVICE_SCAN = 'pages/backups/databases.njk';
+const RESOURCE_SCAN = 'pages/backups/databases.njk';
 const LIST_TARGET = 'resource-list';
 const LIST_REFRESH_EVENT = 'backups-refresh';
 const MAX_KEY_LENGTH = 512;
-const MISSING_MESSAGE = 'This service is no longer running in Coolify.';
+const MAX_PATH_LENGTH = 4096;
+const MAX_DATABASES = 1000;
+const MISSING_MESSAGE = 'This resource is no longer running in Coolify.';
 
 const keyField = z
   .string()
-  .min(3)
+  .min(1)
   .max(MAX_KEY_LENGTH)
-  .regex(/^[^/]+\/[^/]+$/);
+  .regex(/^[^/]+$/);
 
 const settingsBodySchema = z
   .object({
@@ -81,12 +84,16 @@ const settingsBodySchema = z
       : body,
   );
 
-const serviceBodySchema = z.object({
+const resourceBodySchema = z.object({
   key: keyField,
   isEnabled: checkboxField,
   interval: intervalField,
   keepCount: z.coerce.number().int().min(0).max(MAX_KEEP),
   keepDays: z.coerce.number().int().min(0).max(MAX_KEEP),
+  hasDatabaseChoice: checkboxField,
+  databases: listField(
+    z.array(z.string().max(MAX_PATH_LENGTH)).max(MAX_DATABASES),
+  ),
 });
 
 const keyBodySchema = z.object({key: keyField});
@@ -98,6 +105,16 @@ function describeOverview(backups) {
     isScanning: isScanning(),
     run: describeRunActivity(backups),
   };
+}
+
+function toExcludedDatabases(row, {hasDatabaseChoice, databases}) {
+  if (!hasDatabaseChoice) {
+    return row.settings.excludedDatabases;
+  }
+  const included = new Set(databases);
+  return row.databases
+    .map(database => database.path)
+    .filter(databasePath => !included.has(databasePath));
 }
 
 function rejectMissing(reply) {
@@ -151,22 +168,37 @@ export default async function backupsRoutes(fastify) {
   );
 
   fastify.post(
-    '/services',
-    {schema: {body: serviceBodySchema}},
+    '/resources',
+    {schema: {body: resourceBodySchema}},
     async (request, reply) => {
-      const {key, ...service} = request.body;
+      const {key, hasDatabaseChoice, databases, ...choices} = request.body;
       const row = await loadBackupRow(key);
       if (row === null) {
         return rejectMissing(reply);
       }
-      await patchSettings({backups: {services: {[key]: service}}});
+      const excludedDatabases = toExcludedDatabases(row, {
+        hasDatabaseChoice,
+        databases,
+      });
+      const settings = {...choices, excludedDatabases};
+      await patchSettings({backups: {resources: {[key]: settings}}});
       reply.toast('success', 'Saved.');
-      return reply.viewAsync(ROW, {row: {...row, settings: service}});
+      const excluded = new Set(excludedDatabases);
+      return reply.viewAsync(ROW, {
+        row: {
+          ...row,
+          settings,
+          databases: row.databases.map(database => ({
+            ...database,
+            isIncluded: !excluded.has(database.path),
+          })),
+        },
+      });
     },
   );
 
   fastify.post(
-    '/services/snapshot',
+    '/resources/snapshot',
     {schema: {body: keyBodySchema}},
     async (request, reply) => {
       const {key} = request.body;
@@ -179,49 +211,51 @@ export default async function backupsRoutes(fastify) {
         isStarted ? 'Snapshot started.' : 'A snapshot is already on its way.',
       );
       return reply.viewAsync(SNAPSHOT_STATUS, {
-        status: await loadServiceStatus(key),
+        status: await loadResourceStatus(key),
       });
     },
   );
 
   fastify.post(
-    '/services/scan',
+    '/resources/scan',
     {schema: {body: keyBodySchema}},
     async (request, reply) => {
       const {key} = request.body;
       if ((await loadBackupRow(key)) === null) {
         return rejectMissing(reply);
       }
-      const isStarted = startServiceScan(key) !== null;
+      const isStarted = startResourceScan(key) !== null;
       if (isStarted) {
         reply.toast('success', 'Scan started.');
       } else {
         reply.toast(
           'error',
           isScanning()
-            ? 'A full scan is running and covers this service.'
-            : 'This service is already being scanned.',
+            ? 'A full scan is running and covers this resource.'
+            : 'This resource is already being scanned.',
         );
       }
-      return reply.viewAsync(SERVICE_SCAN, {scan: await loadServiceScan(key)});
+      return reply.viewAsync(RESOURCE_SCAN, {
+        scan: await loadResourceScan(key),
+      });
     },
   );
 
   fastify.get(
-    '/services/scan',
+    '/resources/scan',
     {schema: {querystring: keyBodySchema}},
     async (request, reply) =>
-      reply.viewAsync(SERVICE_SCAN, {
-        scan: await loadServiceScan(request.query.key),
+      reply.viewAsync(RESOURCE_SCAN, {
+        scan: await loadResourceScan(request.query.key),
       }),
   );
 
   fastify.get(
-    '/services/status',
+    '/resources/status',
     {schema: {querystring: keyBodySchema}},
     async (request, reply) =>
       reply.viewAsync(SNAPSHOT_STATUS, {
-        status: await loadServiceStatus(request.query.key),
+        status: await loadResourceStatus(request.query.key),
       }),
   );
 

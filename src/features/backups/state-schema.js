@@ -4,8 +4,13 @@ export const SNAPSHOT_STATUSES = Object.freeze(['success', 'error']);
 
 const timestampField = z.number().nullable().default(null);
 
-const serviceStateSchema = z.object({
-  databases: z.array(z.string()).default([]),
+const databaseSchema = z.object({
+  path: z.string(),
+  services: z.array(z.string()).default([]),
+});
+
+const resourceStateSchema = z.object({
+  databases: z.array(databaseSchema).default([]).catch([]),
   scannedAt: timestampField,
   scanError: z.string().default(''),
   lastSnapshot: z
@@ -39,6 +44,6 @@ export const backupsStateSchema = z
       })
       .nullable()
       .default(null),
-    services: z.record(z.string(), serviceStateSchema).prefault({}),
+    resources: z.record(z.string(), resourceStateSchema).prefault({}),
   })
   .prefault({});

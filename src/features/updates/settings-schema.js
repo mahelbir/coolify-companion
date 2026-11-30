@@ -1,6 +1,10 @@
-import {isPlainObject, minBy} from 'es-toolkit';
+import {minBy} from 'es-toolkit';
 import {z} from 'zod';
-import {intervalField, toIntervalMs} from '../../lib/settings-fields.js';
+import {
+  intervalField,
+  migrateServiceSettings,
+  toIntervalMs,
+} from '../../lib/settings-fields.js';
 
 export const DEFAULT_INTERVAL = '1d';
 
@@ -28,36 +32,9 @@ function toResourceSettings(services) {
   };
 }
 
-function migrateServiceSettings(value) {
-  if (
-    !isPlainObject(value) ||
-    value.resources !== undefined ||
-    !isPlainObject(value.services)
-  ) {
-    return value;
-  }
-  const byProject = new Map();
-  for (const [key, setting] of Object.entries(value.services)) {
-    const [project, service] = key.split('/');
-    if (project && service && isPlainObject(setting)) {
-      byProject.set(project, [
-        ...(byProject.get(project) ?? []),
-        {service, setting},
-      ]);
-    }
-  }
-  const resources = Object.fromEntries(
-    [...byProject].map(([project, services]) => [
-      project,
-      toResourceSettings(services),
-    ]),
-  );
-  return {...value, resources};
-}
-
 export const updatesSettingsSchema = z
   .preprocess(
-    migrateServiceSettings,
+    value => migrateServiceSettings(value, toResourceSettings),
     z.object({
       resources: z.record(z.string(), resourceSchema).prefault({}),
     }),

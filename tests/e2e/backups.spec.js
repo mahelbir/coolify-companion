@@ -51,7 +51,8 @@ test('scans the mounts and lists the SQLite database', async ({page}) => {
 test('takes a snapshot on demand', async ({page}) => {
   await page.goto('/backups?q=shop-db');
   const toggle = page.getByRole('checkbox', {
-    name: 'Snapshot shop-db postgres',
+    name: 'Snapshot shop-db',
+    exact: true,
   });
   const row = page.locator('#resource-list form', {has: toggle});
   await toggle.click();

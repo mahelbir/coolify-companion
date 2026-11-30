@@ -17,11 +17,12 @@ user-facing text is English.
   services. Its routes live in `src/routes/<page>/`, its views in `src/views/pages/<page>/`, its tests in
   `tests/<kind>/`. A feature imports `src/lib/`, never another feature.
 - `src/lib/` holds the shared pieces; reuse them before writing new ones:
-  - `docker.js`: the Docker client, Coolify container listing with its labels and service key, exec in a container.
+  - `docker.js`: the Docker client, Coolify container listing with its labels, grouping by resource, exec in a
+    container.
   - `coolify.js`: Coolify API address discovery, token check, deploy, dashboard address.
   - `settings.js`: `settings` (user choices, `settings.json`) and `state` (runtime facts, `state.json`), both
     `@mahelbir/settings` instances validated by the per-feature schemas, written through their patch helpers.
-  - `resource-list.js`: search, filters, Project › Environment grouping and pagination for any per-container list.
+  - `resource-list.js`: search, filters, Project › Environment grouping and pagination for any per-resource list.
   - `host-fs.js`: maps a host path to where the container sees it.
   - `tasks.js`: `defineTask` gives a task one-at-a-time runs; `src/features/tasks.js` lists the scheduled ones that
     `src/plugins/tasks.js` runs on an interval. A task decides itself which of its items are due.
@@ -78,7 +79,9 @@ user-facing text is English.
   falls back to defaults instead of failing.
 - A module-level constant earns a name once it is used twice, or when it is a tuning value, a pattern or data.
 - Independent awaits run together (`Promise.all`).
-- A service key (`project/service`) is a map key in settings and state, never part of a dot path.
+- A Coolify resource is one row, keyed by its compose project; the key is a map key in settings and state, never
+  part of a dot path. A choice inside a resource (a database, an image) is stored as an exclusion, so anything new
+  in it is covered.
 - Paths shown to the user and stored in settings are host paths; convert with `host-fs.js` only at the file
   system call.
 - Never block a request on long work: start it as a task and let the page poll its state.

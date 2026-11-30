@@ -1,26 +1,57 @@
+import {minBy} from 'es-toolkit';
 import {z} from 'zod';
-import {absolutePathField, intervalField} from '../../lib/settings-fields.js';
+import {
+  absolutePathField,
+  intervalField,
+  migrateServiceSettings,
+  toIntervalMs,
+} from '../../lib/settings-fields.js';
 
 export const MAX_KEEP = 100000;
 const DEFAULT_INTERVAL = '1h';
+const KEEP_ALL = 0;
 
-export const backupsServiceSchema = z.object({
+export const backupsResourceSchema = z.object({
   isEnabled: z.boolean().default(false),
   interval: intervalField.default(DEFAULT_INTERVAL).catch(DEFAULT_INTERVAL),
   keepCount: z.number().int().min(0).max(MAX_KEEP).default(2),
   keepDays: z.number().int().min(0).max(MAX_KEEP).default(0),
+  excludedDatabases: z.array(z.string()).default([]),
 });
 
+function toLongestKeep(values) {
+  return values.includes(KEEP_ALL) ? KEEP_ALL : Math.max(...values);
+}
+
+function toResourceSettings(services) {
+  const enabled = services.filter(({setting}) => setting.isEnabled === true);
+  const chosen = (enabled.length > 0 ? enabled : services).map(
+    ({setting}) =>
+      backupsResourceSchema.safeParse(setting).data ??
+      backupsResourceSchema.parse({}),
+  );
+  return {
+    isEnabled: enabled.length > 0,
+    interval: minBy(chosen, ({interval}) => toIntervalMs(interval)).interval,
+    keepCount: toLongestKeep(chosen.map(({keepCount}) => keepCount)),
+    keepDays: toLongestKeep(chosen.map(({keepDays}) => keepDays)),
+    excludedDatabases: [],
+  };
+}
+
 export const backupsSettingsSchema = z
-  .object({
-    readyPath: absolutePathField.default('/data/backup-ready'),
-    coolifyBackupsPath: absolutePathField.default('/data/coolify/backups'),
-    isCoolifyStagingEnabled: z.boolean().default(false),
-    isVolumeScanEnabled: z.boolean().default(false),
-    services: z.record(z.string(), backupsServiceSchema).prefault({}),
-  })
+  .preprocess(
+    value => migrateServiceSettings(value, toResourceSettings),
+    z.object({
+      readyPath: absolutePathField.default('/data/backup-ready'),
+      coolifyBackupsPath: absolutePathField.default('/data/coolify/backups'),
+      isCoolifyStagingEnabled: z.boolean().default(false),
+      isVolumeScanEnabled: z.boolean().default(false),
+      resources: z.record(z.string(), backupsResourceSchema).prefault({}),
+    }),
+  )
   .prefault({});
 
-export function getServiceSettings(services, key) {
-  return backupsServiceSchema.parse(services?.[key] ?? {});
+export function getResourceSettings(resources, key) {
+  return backupsResourceSchema.parse(resources?.[key] ?? {});
 }

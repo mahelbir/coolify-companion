@@ -1,6 +1,7 @@
+import {uniq} from 'es-toolkit';
 import {createLogger} from '../../lib/logger.js';
 import {describeError} from './file-walk.js';
-import {groupServices} from './runner.js';
+import {groupBackupResources} from './runner.js';
 import {
   backupsDeps,
   getBackupsRunner,
@@ -8,7 +9,7 @@ import {
   readBackupsSettings,
   readBackupsState,
 } from './runtime.js';
-import {getServiceSettings} from './settings-schema.js';
+import {getResourceSettings} from './settings-schema.js';
 import {backupsTask} from './task.js';
 
 const logger = createLogger('backups');
@@ -79,17 +80,17 @@ export function startScan() {
   return activeScan;
 }
 
-export function startServiceScan(key) {
+export function startResourceScan(key) {
   if (activeScan !== null || pendingScans.has(key)) {
     return null;
   }
   pendingScans.add(key);
   return getBackupsRunner()
-    .scan({serviceKey: key})
+    .scan({resourceKey: key})
     .catch(async error => {
       logger.error({err: error}, `SQLite scan of ${key} failed`);
       await patchBackupsState({
-        services: {[key]: {scanError: describeError(error)}},
+        resources: {[key]: {scanError: describeError(error)}},
       });
     })
     .finally(() => pendingScans.delete(key));
@@ -101,7 +102,7 @@ export function startSnapshot(key) {
   }
   pendingSnapshots.add(key);
   return backupsTask
-    .trigger({serviceKey: key, isForced: true})
+    .trigger({resourceKey: key, isForced: true})
     .catch(error => logger.error({err: error}, `Snapshot of ${key} failed`))
     .finally(() => pendingSnapshots.delete(key));
 }
@@ -114,32 +115,42 @@ async function loadContainers() {
   }
 }
 
-function toRow(group, {config, current, links}) {
-  const [first] = group.containers;
-  const saved = current.services[group.key];
+function toScanState(key, {saved, settings, services}) {
+  const excluded = new Set(settings.excludedDatabases);
   return {
-    key: group.key,
-    domId: toDomId(group.key),
-    projectName: first.projectName,
-    environmentName: first.environmentName,
-    resourceName: first.resourceName,
-    service: first.service,
-    image: first.image,
-    name: group.containers.map(container => container.name).join(', '),
-    link: links.get(first.project) ?? null,
-    settings: getServiceSettings(config.services, group.key),
-    ...toScanState(group.key, saved),
-    lastSnapshot: saved?.lastSnapshot ?? null,
-    isSnapshotPending: pendingSnapshots.has(group.key),
-  };
-}
-
-function toScanState(key, saved) {
-  return {
-    databases: saved?.databases ?? [],
+    key,
+    domId: toDomId(key),
+    databases: (saved?.databases ?? []).map(database => ({
+      ...database,
+      isIncluded: !excluded.has(database.path),
+    })),
+    hasSeveralServices: services.length > 1,
     scannedAt: saved?.scannedAt ?? null,
     scanError: saved?.scanError ?? '',
     isScanPending: pendingScans.has(key),
+  };
+}
+
+function toRow(group, {config, current, links}) {
+  const saved = current.resources[group.key];
+  const settings = getResourceSettings(config.resources, group.key);
+  const services = uniq(group.containers.map(container => container.service));
+  return {
+    ...toScanState(group.key, {saved, settings, services}),
+    projectName: group.projectName,
+    environmentName: group.environmentName,
+    resourceName: group.resourceName,
+    service: services.join(', '),
+    serviceLabel:
+      services.length === 1 && services[0] === group.resourceName
+        ? ''
+        : services.join(', '),
+    image: group.containers.map(container => container.image).join(' '),
+    name: group.containers.map(container => container.name).join(', '),
+    link: links.get(group.project) ?? null,
+    settings,
+    lastSnapshot: saved?.lastSnapshot ?? null,
+    isSnapshotPending: pendingSnapshots.has(group.key),
   };
 }
 
@@ -152,7 +163,7 @@ export async function loadBackupRows() {
       Promise.resolve(backupsDeps.getResourceLinks()).catch(() => new Map()),
     ],
   );
-  const rows = [...groupServices(containers).values()].map(group =>
+  const rows = [...groupBackupResources(containers).values()].map(group =>
     toRow(group, {config, current, links}),
   );
   return {rows, dockerError, config, current};
@@ -163,17 +174,29 @@ export async function loadBackupRow(key) {
   return rows.find(row => row.key === key) ?? null;
 }
 
-export async function loadServiceScan(key) {
-  const current = await readBackupsState();
-  return {key, domId: toDomId(key), ...toScanState(key, current.services[key])};
+export async function loadResourceScan(key) {
+  const [config, current, {containers}] = await Promise.all([
+    readBackupsSettings(),
+    readBackupsState(),
+    loadContainers(),
+  ]);
+  return toScanState(key, {
+    saved: current.resources[key],
+    settings: getResourceSettings(config.resources, key),
+    services: uniq(
+      containers
+        .filter(container => container.project === key)
+        .map(container => container.service),
+    ),
+  });
 }
 
-export async function loadServiceStatus(key) {
+export async function loadResourceStatus(key) {
   const current = await readBackupsState();
   return {
     key,
     domId: toDomId(key),
-    lastSnapshot: current.services[key]?.lastSnapshot ?? null,
+    lastSnapshot: current.resources[key]?.lastSnapshot ?? null,
     isSnapshotPending: pendingSnapshots.has(key),
   };
 }

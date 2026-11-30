@@ -22,10 +22,6 @@ export const Label = Object.freeze({
 
 export const docker = new Docker();
 
-export function toServiceKey({project, service}) {
-  return `${project}/${service}`;
-}
-
 function toCoolifyContainer(container) {
   const labels = container.Labels ?? {};
   const project = labels[Label.PROJECT] ?? '';
@@ -39,7 +35,6 @@ function toCoolifyContainer(container) {
     status: container.Status,
     project,
     service,
-    key: toServiceKey({project, service}),
     projectName: labels[Label.PROJECT_NAME] ?? '',
     resourceName: labels[Label.RESOURCE_NAME] || service,
     environmentName: labels[Label.ENVIRONMENT_NAME] ?? '',

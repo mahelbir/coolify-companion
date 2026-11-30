@@ -155,11 +155,39 @@ describe('ready path rules', () => {
 describe('backups settings', () => {
   it('loads a stored interval that is no longer valid as the default', () => {
     const config = backupsSettingsSchema.parse({
-      services: {'a/b': {isEnabled: true, interval: '30s'}},
+      resources: {a: {isEnabled: true, interval: '30s'}},
     });
-    expect(config.services['a/b']).toMatchObject({
+    expect(config.resources.a).toMatchObject({
       isEnabled: true,
       interval: '1h',
+      excludedDatabases: [],
+    });
+  });
+
+  it('moves per-service choices onto their resource once', () => {
+    const config = backupsSettingsSchema.parse({
+      services: {
+        'a/web': {isEnabled: true, interval: '6h', keepCount: 3, keepDays: 7},
+        'a/worker': {isEnabled: true, interval: '1h', keepCount: 5},
+        'a/init': {isEnabled: false, interval: '10m', keepCount: 0},
+        'b/app': {isEnabled: false, interval: '2h', keepCount: 4},
+      },
+    });
+    expect(config.resources).toEqual({
+      a: {
+        isEnabled: true,
+        interval: '1h',
+        keepCount: 5,
+        keepDays: 0,
+        excludedDatabases: [],
+      },
+      b: {
+        isEnabled: false,
+        interval: '2h',
+        keepCount: 4,
+        keepDays: 0,
+        excludedDatabases: [],
+      },
     });
   });
 });

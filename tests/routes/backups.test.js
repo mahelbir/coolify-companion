@@ -19,7 +19,8 @@ import {backupsTask} from '../../src/features/backups/task.js';
 import {patchSettings, settings, state} from '../../src/lib/settings.js';
 import {buildApp} from '../../src/build.js';
 
-const KEY = 'app-uuid/web';
+const RESOURCE = 'app-uuid';
+const KEY = `${RESOURCE}/web`;
 const FORM = {'content-type': 'application/x-www-form-urlencoded'};
 
 let app;
@@ -232,34 +233,35 @@ describe('backups settings', () => {
     expect(page.body).toContain('x-model="isStaging"');
   });
 
-  it('saves a service row', async () => {
+  it('saves a resource row', async () => {
     const response = await post(
-      '/backups/services',
-      `key=${encodeURIComponent(KEY)}&isEnabled=true&interval=30m&keepCount=5&keepDays=7`,
+      '/backups/resources',
+      `key=${RESOURCE}&isEnabled=true&interval=30m&keepCount=5&keepDays=7`,
     );
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('value="30m"');
-    expect((await settings.get('backups')).services[KEY]).toEqual({
+    expect((await settings.get('backups')).resources[RESOURCE]).toEqual({
       isEnabled: true,
       interval: '30m',
       keepCount: 5,
       keepDays: 7,
+      excludedDatabases: [],
     });
     const invalid = await post(
-      '/backups/services',
-      `key=${encodeURIComponent(KEY)}&interval=soon&keepCount=1&keepDays=0`,
+      '/backups/resources',
+      `key=${RESOURCE}&interval=soon&keepCount=1&keepDays=0`,
     );
     expect(invalid.statusCode).toBe(400);
   });
 
-  it('refuses settings for a service that is not running', async () => {
+  it('refuses settings for a resource that is not running', async () => {
     const response = await post(
-      '/backups/services',
-      'key=ghost-uuid%2Fweb&isEnabled=true&interval=30m&keepCount=5&keepDays=7',
+      '/backups/resources',
+      'key=ghost-uuid&isEnabled=true&interval=30m&keepCount=5&keepDays=7',
     );
     expect(response.statusCode).toBe(204);
     expect(response.headers['hx-trigger']).toContain('no longer running');
-    expect((await settings.get('backups')).services['ghost-uuid/web']).toBe(
+    expect((await settings.get('backups')).resources['ghost-uuid']).toBe(
       undefined,
     );
   });
@@ -287,58 +289,81 @@ describe('backups actions', () => {
 
   it('takes a snapshot on demand and reports it on the row', async () => {
     const response = await post(
-      '/backups/services/snapshot',
-      `key=${encodeURIComponent(KEY)}`,
+      '/backups/resources/snapshot',
+      `key=${RESOURCE}`,
     );
     expect(response.statusCode).toBe(200);
     expect(response.headers['hx-trigger']).toContain('Snapshot started.');
     await backupsTask.trigger();
     const status = await app.inject({
-      url: `/backups/services/status?key=${encodeURIComponent(KEY)}`,
+      url: `/backups/resources/status?key=${RESOURCE}`,
     });
     expect(status.statusCode).toBe(200);
     expect(status.body).toContain('Done');
     expect(status.body).not.toContain('hx-trigger="every 2s"');
   });
 
-  it('scans one service on demand and shows what it found', async () => {
-    const response = await post(
-      '/backups/services/scan',
-      `key=${encodeURIComponent(KEY)}`,
-    );
+  it('scans one resource on demand and shows what it found', async () => {
+    const response = await post('/backups/resources/scan', `key=${RESOURCE}`);
     expect(response.statusCode).toBe(200);
     expect(response.headers['hx-trigger']).toContain('Scan started.');
     expect(response.body).toContain('Scanning…');
     expect(response.body).toContain('hx-trigger="every 2s"');
     await vi.waitFor(async () => {
       const cell = await app.inject({
-        url: `/backups/services/scan?key=${encodeURIComponent(KEY)}`,
+        url: `/backups/resources/scan?key=${RESOURCE}`,
       });
-      expect(cell.body).toContain('/data/app/app.db');
+      expect(cell.body).toContain(
+        'name="databases" value="/data/app/app.db" checked',
+      );
       expect(cell.body).not.toContain('hx-trigger="every 2s"');
     });
   });
 
-  it('refuses a malformed service key', async () => {
-    const response = await post('/backups/services/snapshot', 'key=nokey');
+  it('leaves out a database the row unticks and keeps it out on other changes', async () => {
+    const form = `key=${RESOURCE}&isEnabled=true&interval=1h&keepCount=2&keepDays=0`;
+    const unticked = await post(
+      '/backups/resources',
+      `${form}&hasDatabaseChoice=true`,
+    );
+    expect(unticked.statusCode).toBe(200);
+    expect(unticked.body).toContain(
+      'name="databases" value="/data/app/app.db" aria-label',
+    );
+    const readExcluded = async () =>
+      (await settings.get('backups')).resources[RESOURCE].excludedDatabases;
+    expect(await readExcluded()).toEqual(['/data/app/app.db']);
+    await post('/backups/resources', form);
+    expect(await readExcluded()).toEqual(['/data/app/app.db']);
+    await post(
+      '/backups/resources',
+      `${form}&hasDatabaseChoice=true&databases=${encodeURIComponent('/data/app/app.db')}`,
+    );
+    expect(await readExcluded()).toEqual([]);
+  });
+
+  it('refuses a malformed resource key', async () => {
+    const response = await post('/backups/resources/snapshot', 'key=a%2Fb');
     expect(response.statusCode).toBe(400);
   });
 
-  it('refuses a snapshot for a service that is not running', async () => {
+  it('refuses a snapshot for a resource that is not running', async () => {
     const response = await post(
-      '/backups/services/snapshot',
-      'key=ghost-uuid%2Fweb',
+      '/backups/resources/snapshot',
+      'key=ghost-uuid',
     );
     expect(response.statusCode).toBe(204);
     expect(response.headers['hx-trigger']).toContain('no longer running');
     await backupsTask.trigger();
     expect(
-      (await state.get('backups')).services['ghost-uuid/web'],
+      (await state.get('backups')).resources['ghost-uuid'],
     ).toBeUndefined();
   });
 
   it('shows since when a run is active', async () => {
-    await patchSettings({backups: {services: {[KEY]: {isEnabled: true}}}});
+    await patchSettings({
+      backups: {resources: {[RESOURCE]: {isEnabled: true}}},
+    });
     const original = backupsDeps.listContainers;
     let release;
     let hasStarted;

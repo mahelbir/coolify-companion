@@ -1,6 +1,8 @@
 import {lstat, mkdir, readdir, rm} from 'node:fs/promises';
 import * as path from 'node:path';
+import {uniq} from 'es-toolkit';
 import ms from 'ms';
+import {groupResources} from '../../lib/docker.js';
 import {resolveHostPath} from '../../lib/host-fs.js';
 import {toIntervalMs} from '../../lib/settings-fields.js';
 import {stageCoolifyBackups} from './coolify-staging.js';
@@ -17,7 +19,7 @@ import {
   toLocalPath,
 } from './layout.js';
 import {listOpenFilesChecked} from './open-files.js';
-import {getServiceSettings} from './settings-schema.js';
+import {getResourceSettings} from './settings-schema.js';
 import {
   discoverDatabases,
   toForeignResourcePaths,
@@ -33,22 +35,34 @@ import {
 export const RUN_TIMEOUT_MS = 30 * 60 * 1000;
 const MAX_STORED_ERRORS = 50;
 
-export function groupServices(containers, {isVolumeScanEnabled = false} = {}) {
-  const groups = new Map();
-  for (const container of containers) {
-    const group = groups.get(container.key) ?? {
-      key: container.key,
-      project: container.project,
-      containers: [],
-      sources: [],
-    };
-    group.containers.push(container);
-    group.sources.push(
-      ...toMountSources(container.mounts ?? [], {isVolumeScanEnabled}),
-    );
-    groups.set(container.key, group);
-  }
-  return groups;
+export function groupBackupResources(
+  containers,
+  {isVolumeScanEnabled = false} = {},
+) {
+  return new Map(
+    groupResources(containers).map(resource => [
+      resource.key,
+      {
+        ...resource,
+        sources: resource.containers.flatMap(container =>
+          toMountSources(container.mounts ?? [], {isVolumeScanEnabled}).map(
+            source => ({path: source, service: container.service}),
+          ),
+        ),
+      },
+    ]),
+  );
+}
+
+function attributeServices(databases, sources) {
+  return databases.map(database => ({
+    ...database,
+    services: uniq(
+      sources
+        .filter(source => isInsidePath(database.path, source.path))
+        .map(source => source.service),
+    ),
+  }));
 }
 
 function startRunTimer(timeoutMs) {
@@ -96,7 +110,10 @@ async function prepareWorkDir(fsRoot, layout) {
 
 function toScanRecord(discovery, scannedAt) {
   return {
-    databases: discovery.databases.map(database => database.path),
+    databases: discovery.databases.map(({path: databasePath, services}) => ({
+      path: databasePath,
+      services,
+    })),
     scannedAt,
     scanError: discovery.errors.slice(0, MAX_STORED_ERRORS).join('\n'),
   };
@@ -146,27 +163,28 @@ export function createBackupsRunner(deps) {
     return {layout: {...layout, work}, coolifyBackupsPath};
   }
 
-  async function discoverService(
+  async function discoverResource(
     group,
     {layout, mountTable, projects, signal},
   ) {
     const resolved = await Promise.allSettled(
-      group.sources.map(source => resolvePath(source)),
+      group.sources.map(source => resolvePath(source.path)),
     );
     const errors = [];
     const sources = [];
     resolved.forEach((outcome, index) => {
+      const {path: sourcePath, service} = group.sources[index];
       if (outcome.status === 'fulfilled') {
-        sources.push(outcome.value);
+        sources.push({path: outcome.value, service});
       } else {
         errors.push(
-          `Mount ${group.sources[index]} skipped: ${describeError(outcome.reason)}`,
+          `Mount ${sourcePath} skipped: ${describeError(outcome.reason)}`,
         );
       }
     });
     const discovery = await discoverDatabases({
       fsRoot,
-      sources,
+      sources: sources.map(source => source.path),
       excludedPaths: [
         layout.ready,
         layout.work,
@@ -176,7 +194,7 @@ export function createBackupsRunner(deps) {
       signal,
     });
     return {
-      databases: discovery.databases,
+      databases: attributeServices(discovery.databases, sources),
       errors: [...errors, ...discovery.errors],
     };
   }
@@ -242,7 +260,7 @@ export function createBackupsRunner(deps) {
   function recordLastSnapshot(key, nowMs, {errors, snapshotCount}) {
     const hasErrors = errors.length > 0;
     return patchState({
-      services: {
+      resources: {
         [key]: {
           lastSnapshot: {
             at: nowMs,
@@ -256,9 +274,9 @@ export function createBackupsRunner(deps) {
     });
   }
 
-  async function failServices(context, services, error, prefix) {
+  async function failResources(context, resources, error, prefix) {
     context.runErrors.push(`${prefix}: ${describeError(error)}`);
-    for (const [key] of services) {
+    for (const [key] of resources) {
       await recordLastSnapshot(key, context.nowMs, {
         errors: [describeError(error)],
         snapshotCount: 0,
@@ -293,33 +311,37 @@ export function createBackupsRunner(deps) {
     }
   }
 
-  async function snapshotServiceDatabases(context, key, config) {
+  async function snapshotResourceDatabases(context, key, config) {
     const {groups, seen, nowMs, signal} = context;
     const outcome = {errors: [], snapshotCount: 0, hasAttempted: false};
     signal.throwIfAborted();
     const group = groups.get(key);
     if (!group) {
-      outcome.errors.push('No container of this service was found');
+      outcome.errors.push('No container of this resource was found');
       return outcome;
     }
+    const excluded = new Set(config.excludedDatabases);
+    const isIncluded = databasePath => !excluded.has(databasePath);
     const options = {config, intervalS: toIntervalSeconds(config)};
-    const savedPaths = context.savedServices[key]?.databases ?? [];
+    const savedPaths = (context.savedResources[key]?.databases ?? [])
+      .map(database => database.path)
+      .filter(isIncluded);
     if (!(await needsDiscovery(context, savedPaths, options.intervalS))) {
       await applySavedRetention(context, savedPaths, options, outcome);
       return outcome;
     }
-    const discovery = await discoverService(group, context);
+    const discovery = await discoverResource(group, context);
     context.runErrors.push(
       ...discovery.errors.map(error => `${key}: ${error}`),
     );
     await patchState({
-      services: {[key]: toScanRecord(discovery, nowMs)},
+      resources: {[key]: toScanRecord(discovery, nowMs)},
     });
     if (discovery.databases.length === 0) {
       outcome.errors.push('No SQLite database was found in its mounts');
     }
     for (const database of discovery.databases) {
-      if (seen.has(database.key)) {
+      if (!isIncluded(database.path) || seen.has(database.key)) {
         continue;
       }
       seen.add(database.key);
@@ -336,10 +358,10 @@ export function createBackupsRunner(deps) {
     return outcome;
   }
 
-  async function protectService(context, key, config) {
+  async function protectResource(context, key, config) {
     let outcome;
     try {
-      outcome = await snapshotServiceDatabases(context, key, config);
+      outcome = await snapshotResourceDatabases(context, key, config);
     } catch (error) {
       outcome = {
         errors: [describeError(error)],
@@ -353,7 +375,7 @@ export function createBackupsRunner(deps) {
     return outcome.errors.map(error => `${key}: ${error}`);
   }
 
-  async function snapshotServices(context, services) {
+  async function snapshotResources(context, resources) {
     let containers;
     let mountTable;
     try {
@@ -366,20 +388,25 @@ export function createBackupsRunner(deps) {
         deps.readMountTable(),
       ]);
     } catch (error) {
-      await failServices(context, services, error, 'SQLite snapshots skipped');
+      await failResources(
+        context,
+        resources,
+        error,
+        'SQLite snapshots skipped',
+      );
       return;
     }
-    const serviceContext = {
+    const resourceContext = {
       ...context,
-      groups: groupServices(containers, context),
+      groups: groupBackupResources(containers, context),
       projects: containers.map(container => container.project),
       mountTable,
       seen: new Set(),
       retainedPaths: new Set(),
     };
-    for (const [key, config] of services) {
+    for (const [key, config] of resources) {
       context.runErrors.push(
-        ...(await protectService(serviceContext, key, config)),
+        ...(await protectResource(resourceContext, key, config)),
       );
     }
   }
@@ -410,22 +437,22 @@ export function createBackupsRunner(deps) {
     }
   }
 
-  async function runSteps(context, {config, serviceKey}) {
-    const services =
-      serviceKey === null
-        ? Object.entries(config.services).filter(
-            ([, service]) => service.isEnabled,
+  async function runSteps(context, {config, resourceKey}) {
+    const resources =
+      resourceKey === null
+        ? Object.entries(config.resources).filter(
+            ([, resource]) => resource.isEnabled,
           )
-        : [[serviceKey, getServiceSettings(config.services, serviceKey)]];
-    const isStaging = serviceKey === null && config.isCoolifyStagingEnabled;
-    if (services.length === 0 && !isStaging) {
+        : [[resourceKey, getResourceSettings(config.resources, resourceKey)]];
+    const isStaging = resourceKey === null && config.isCoolifyStagingEnabled;
+    if (resources.length === 0 && !isStaging) {
       return;
     }
     let resolved;
     try {
       resolved = await resolveLayout(config);
     } catch (error) {
-      await failServices(context, services, error, 'Ready folder refused');
+      await failResources(context, resources, error, 'Ready folder refused');
       return;
     }
     const {layout, coolifyBackupsPath} = resolved;
@@ -445,12 +472,12 @@ export function createBackupsRunner(deps) {
     if (isStaging) {
       await stageCoolify(stepContext, coolifyBackupsPath);
     }
-    if (services.length > 0) {
-      await snapshotServices(stepContext, services);
+    if (resources.length > 0) {
+      await snapshotResources(stepContext, resources);
     }
   }
 
-  async function run({serviceKey = null, isForced = false} = {}) {
+  async function run({resourceKey = null, isForced = false} = {}) {
     const nowMs = now();
     const [config, current] = await Promise.all([readSettings(), readState()]);
     const hold = evaluateHold({
@@ -467,12 +494,12 @@ export function createBackupsRunner(deps) {
       nowS: Math.floor(nowMs / 1000),
       isHeld: hold.isHeld,
       isForced,
-      savedServices: current.services,
+      savedResources: current.resources,
       signal: timer.signal,
       runErrors,
     };
     try {
-      await runSteps(context, {config, serviceKey});
+      await runSteps(context, {config, resourceKey});
     } catch (error) {
       runErrors.push(describeError(error));
     } finally {
@@ -481,7 +508,7 @@ export function createBackupsRunner(deps) {
     const finishedAt = now();
     await patchState({
       lastFinishedAt: finishedAt,
-      ...(serviceKey === null && {
+      ...(resourceKey === null && {
         lastRun: {
           startedAt: nowMs,
           finishedAt,
@@ -492,18 +519,18 @@ export function createBackupsRunner(deps) {
     return {errors: runErrors, isHeld: hold.isHeld, hasGap: hold.hasGap};
   }
 
-  async function scan({serviceKey = null} = {}) {
+  async function scan({resourceKey = null} = {}) {
     const [config, containers, mountTable] = await Promise.all([
       readSettings(),
       deps.listContainers(),
       deps.readMountTable(),
     ]);
     const {layout} = await resolveLayout(config);
-    const groups = [...groupServices(containers, config).values()].filter(
-      group => serviceKey === null || group.key === serviceKey,
-    );
-    if (serviceKey !== null && groups.length === 0) {
-      return {errors: [`${serviceKey}: the service is not running`]};
+    const groups = [
+      ...groupBackupResources(containers, config).values(),
+    ].filter(group => resourceKey === null || group.key === resourceKey);
+    if (resourceKey !== null && groups.length === 0) {
+      return {errors: [`${resourceKey}: the resource is not running`]};
     }
     const timer = startRunTimer(runTimeoutMs);
     const discoveryContext = {
@@ -515,10 +542,10 @@ export function createBackupsRunner(deps) {
     const errors = [];
     try {
       for (const group of groups) {
-        const discovery = await discoverService(group, discoveryContext);
+        const discovery = await discoverResource(group, discoveryContext);
         errors.push(...discovery.errors.map(error => `${group.key}: ${error}`));
         await patchState({
-          services: {[group.key]: toScanRecord(discovery, now())},
+          resources: {[group.key]: toScanRecord(discovery, now())},
         });
       }
     } finally {
