@@ -240,6 +240,7 @@ describe('backups settings', () => {
     );
     expect(response.statusCode).toBe(204);
     expect(response.headers['hx-trigger']).toContain('Saved.');
+    expect(response.headers['hx-trigger']).toContain('backups-refresh');
     expect((await settings.get('backups')).resources[RESOURCE]).toEqual({
       isEnabled: true,
       interval: '30m',
@@ -248,6 +249,11 @@ describe('backups settings', () => {
       excludedDatabases: [],
       onlyServices: null,
     });
+    const unchanged = await post(
+      '/backups/resources',
+      `key=${RESOURCE}&isEnabled=true&interval=1h&keepCount=5&keepDays=7`,
+    );
+    expect(unchanged.headers['hx-trigger']).not.toContain('backups-refresh');
     const invalid = await post(
       '/backups/resources',
       `key=${RESOURCE}&interval=soon&keepCount=1&keepDays=0`,

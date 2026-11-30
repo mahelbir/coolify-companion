@@ -1,7 +1,7 @@
 {% from "components/ui.njk" import callout, card, emptyState %}
 {% from "components/resource-list.njk" import filters, groupHeader, pager, listInclude %}
 {% from "pages/backups/grid.njk" import rowGrid %}
-<div id="resource-list" class="flex flex-col gap-3" hx-get="/backups" hx-trigger="backups-refresh from:body" hx-target="this" hx-swap="outerHTML" hx-include="{{ listInclude }}" hx-vals='{"page": {{ list.page }}}' hx-sync="replace">
+<div id="resource-list" class="flex flex-col gap-3" hx-get="/backups" hx-trigger="backups-refresh from:document" hx-target="this" hx-swap="outerMorph" hx-include="{{ listInclude }}" hx-vals='{"page": {{ list.page }}}' hx-sync="replace">
   {% if dockerError %}
   {% call callout('danger', 'Docker is unreachable') %}
   Coolify Companion cannot list containers: {{ dockerError }}

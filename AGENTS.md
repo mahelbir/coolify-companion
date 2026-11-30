@@ -42,7 +42,8 @@ user-facing text is English.
 - A list page renders its list block in its own template; when `request.htmxTarget` names that block, the route
   renders only the block. The search box sits outside the swapped block so typing keeps focus.
 - A control that saves on change posts at once, keeps only its latest queued request and swaps nothing; the page
-  keeps what the user picked. When counts change, the route fires the list's refresh event instead. Small unsafe
+  keeps what the user picked. When counts change, the route fires the list's refresh event instead; the list
+  listens for it on the document, since the row that sent it may be gone, and morphs so open edits survive. Small unsafe
   requests are sent with keepalive, which browsers cap in size, so a save outlives a page change
   (`public/assets/busy.js`).
 - The look is Coolify's: reuse its utility classes (`button`, `input`, `box`, `menu-item`, `data-table`, …) and

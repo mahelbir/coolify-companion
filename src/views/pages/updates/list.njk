@@ -1,7 +1,7 @@
 {% from "components/ui.njk" import card, emptyState %}
 {% from "components/resource-list.njk" import filters, groupHeader, pager, listInclude %}
 {% from "pages/updates/macros.njk" import tableHeader, updateRow %}
-<div id="resource-list" hx-get="{{ listUrl }}" hx-trigger="updates-refresh from:body" hx-target="this" hx-swap="outerHTML" hx-include="{{ listInclude }}" hx-vals='{"page": {{ list.page }}}' hx-sync="replace">
+<div id="resource-list" hx-get="{{ listUrl }}" hx-trigger="updates-refresh from:document" hx-target="this" hx-swap="outerMorph" hx-include="{{ listInclude }}" hx-vals='{"page": {{ list.page }}}' hx-sync="replace">
   {% set listFilters %}{{ filters(list, listUrl) }}{% endset %}
   {% call card('Resources', isFlush=true, actions=listFilters) %}
     {% if list.total == 0 %}

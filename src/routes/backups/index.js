@@ -184,6 +184,9 @@ export default async function backupsRoutes(fastify) {
           },
         },
       });
+      if (choices.isEnabled !== row.settings.isEnabled) {
+        reply.trigger(LIST_REFRESH_EVENT);
+      }
       reply.toast('success', 'Saved.');
       return reply.code(StatusCodes.NO_CONTENT).send();
     },

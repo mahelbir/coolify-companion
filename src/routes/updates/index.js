@@ -164,6 +164,7 @@ export default async function updatesRoutes(fastify) {
         }),
         onlyServices: null,
       });
+      reply.trigger(LIST_REFRESH_EVENT);
       return reply.code(StatusCodes.NO_CONTENT).send();
     },
   );
