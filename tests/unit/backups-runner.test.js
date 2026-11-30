@@ -407,6 +407,30 @@ describe('backups run', () => {
     expect(store.services['other/web'].databases).toEqual([]);
   });
 
+  it('leaves the Coolify folders of other resources to them', async () => {
+    createSqliteFile('/data/coolify/applications/app-uuid/app.db');
+    createSqliteFile('/data/coolify/services/other/other.db');
+    createSqliteFile('/data/coolify/databases/gone-uuid/gone.db');
+    createSqliteFile('/data/tool/tool.db');
+    await createRunner({
+      containers: [
+        container(KEY, ['/data/coolify/applications/app-uuid']),
+        container('other/web', ['/data/coolify/services/other']),
+        container('backup-tool/app', ['/data']),
+      ],
+    }).scan();
+    expect(store.services[KEY].databases).toEqual([
+      '/data/coolify/applications/app-uuid/app.db',
+    ]);
+    expect(store.services['other/web'].databases).toEqual([
+      '/data/coolify/services/other/other.db',
+    ]);
+    expect(store.services['backup-tool/app'].databases).toEqual([
+      '/data/coolify/databases/gone-uuid/gone.db',
+      '/data/tool/tool.db',
+    ]);
+  });
+
   it('looks inside named volumes only when volume scans are on', async () => {
     createSqliteFile('/var/lib/docker/volumes/app/_data/app.db');
     const volumeContainer = {

@@ -10,7 +10,12 @@ import {
   untilAborted,
   walkFiles,
 } from './file-walk.js';
-import {isInsidePath, normalizeHostPath, toLocalPath} from './layout.js';
+import {
+  COOLIFY_DATA_PATH,
+  isInsidePath,
+  normalizeHostPath,
+  toLocalPath,
+} from './layout.js';
 import {isSkippedFilesystem} from './mount-table.js';
 
 export const SQLITE_MIN_BYTES = 100;
@@ -47,6 +52,23 @@ const RUNTIME_DATA_PATHS = Object.freeze([
   '/var/lib/containerd',
 ]);
 
+const COOLIFY_RESOURCE_FOLDERS = Object.freeze([
+  'applications',
+  'services',
+  'databases',
+]);
+const PROJECT_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
+
+export function toForeignResourcePaths(project, projects) {
+  return [...new Set(projects)]
+    .filter(other => other !== project && PROJECT_NAME_PATTERN.test(other))
+    .flatMap(other =>
+      COOLIFY_RESOURCE_FOLDERS.map(folder =>
+        path.posix.join(COOLIFY_DATA_PATH, folder, other),
+      ),
+    );
+}
+
 export function toMountSources(mounts, {isVolumeScanEnabled = false} = {}) {
   const scannedTypes = new Set(
     isVolumeScanEnabled ? [BIND_MOUNT, VOLUME_MOUNT] : [BIND_MOUNT],
@@ -63,16 +85,12 @@ export function toMountSources(mounts, {isVolumeScanEnabled = false} = {}) {
 }
 
 async function loadExcludedKeys(fsRoot, excludedPaths) {
-  const keys = new Set();
-  for (const excluded of excludedPaths) {
-    const stats = await lstatOrNull(toLocalPath(fsRoot, excluded)).catch(
-      () => null,
-    );
-    if (stats !== null) {
-      keys.add(toInodeKey(stats));
-    }
-  }
-  return keys;
+  const stats = await Promise.all(
+    excludedPaths.map(excluded =>
+      lstatOrNull(toLocalPath(fsRoot, excluded)).catch(() => null),
+    ),
+  );
+  return new Set(stats.filter(Boolean).map(toInodeKey));
 }
 
 export async function discoverDatabases({
