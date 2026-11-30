@@ -1,5 +1,5 @@
 import {constants} from 'node:fs';
-import {open} from 'node:fs/promises';
+import {open, stat} from 'node:fs/promises';
 import * as path from 'node:path';
 import {fileTypeFromBuffer} from 'file-type';
 import {
@@ -93,6 +93,13 @@ async function loadExcludedKeys(fsRoot, excludedPaths) {
   return new Set(stats.filter(Boolean).map(toInodeKey));
 }
 
+async function loadCoolifyKey(fsRoot) {
+  const stats = await stat(toLocalPath(fsRoot, COOLIFY_DATA_PATH)).catch(
+    () => null,
+  );
+  return stats?.isDirectory() ? toInodeKey(stats) : null;
+}
+
 export async function discoverDatabases({
   fsRoot,
   sources,
@@ -103,7 +110,10 @@ export async function discoverDatabases({
   const excluded = [...excludedPaths, ...RUNTIME_DATA_PATHS].map(
     normalizeHostPath,
   );
-  const excludedKeys = await loadExcludedKeys(fsRoot, excluded);
+  const [excludedKeys, coolifyKey] = await Promise.all([
+    loadExcludedKeys(fsRoot, excluded),
+    loadCoolifyKey(fsRoot),
+  ]);
   const isExcluded = hostPath =>
     excluded.some(item => isInsidePath(hostPath, item));
   const toHost = localPath =>
@@ -120,13 +130,19 @@ export async function discoverDatabases({
     if (isExcluded(source) || isSkippedFilesystem(mountTable.typeAt(source))) {
       continue;
     }
-    const walk = walkFiles(toLocalPath(fsRoot, source), {
+    const root = toLocalPath(fsRoot, source);
+    const walk = walkFiles(root, {
       visited,
       signal,
       onError: report,
       shouldEnter: (dir, stats, inheritedType) => {
         const hostDir = toHost(dir);
-        if (isExcluded(hostDir) || excludedKeys.has(toInodeKey(stats))) {
+        const key = toInodeKey(stats);
+        if (
+          isExcluded(hostDir) ||
+          excludedKeys.has(key) ||
+          (dir !== root && key === coolifyKey)
+        ) {
           return false;
         }
         const fsType =

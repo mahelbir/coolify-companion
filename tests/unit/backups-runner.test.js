@@ -448,12 +448,11 @@ describe('backups run', () => {
     createSqliteFile('/data/coolify/applications/app-uuid/app.db');
     createSqliteFile('/data/coolify/services/other/other.db');
     createSqliteFile('/data/coolify/databases/gone-uuid/gone.db');
-    createSqliteFile('/data/tool/tool.db');
     await createRunner({
       containers: [
         container(WEB, ['/data/coolify/applications/app-uuid']),
         container('other/web', ['/data/coolify/services/other']),
-        container('backup-tool/app', ['/data']),
+        container('coolify-tool/app', ['/data/coolify']),
       ],
     }).scan();
     expect(foundPaths(RESOURCE)).toEqual([
@@ -462,9 +461,24 @@ describe('backups run', () => {
     expect(foundPaths('other')).toEqual([
       '/data/coolify/services/other/other.db',
     ]);
-    expect(foundPaths('backup-tool')).toEqual([
+    expect(foundPaths('coolify-tool')).toEqual([
       '/data/coolify/databases/gone-uuid/gone.db',
-      '/data/tool/tool.db',
+    ]);
+  });
+
+  it('never enters the Coolify data folder from a wider mount', async () => {
+    createSqliteFile('/data/coolify/sentinel/metrics.sqlite');
+    createSqliteFile('/data/coolify/applications/app-uuid/app.db');
+    createSqliteFile('/data/tool/tool.db');
+    await createRunner({
+      containers: [
+        container(WEB, ['/data/coolify/applications/app-uuid']),
+        container('backup-tool/app', ['/data']),
+      ],
+    }).scan();
+    expect(foundPaths('backup-tool')).toEqual(['/data/tool/tool.db']);
+    expect(foundPaths(RESOURCE)).toEqual([
+      '/data/coolify/applications/app-uuid/app.db',
     ]);
   });
 
