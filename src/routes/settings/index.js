@@ -2,6 +2,7 @@ import {StatusCodes} from 'http-status-codes';
 import {z} from 'zod';
 import {
   describeTokenCheck,
+  readApiSourceRanges,
   resolveCoolifyUrl,
   verifyToken,
 } from '../../lib/coolify.js';
@@ -27,13 +28,15 @@ async function describeCoolifyUrl() {
 
 export default async function settingsRoutes(fastify) {
   fastify.get('/', async (request, reply) => {
-    const [isTokenSaved, coolify] = await Promise.all([
+    const [isTokenSaved, coolify, apiSourceRanges] = await Promise.all([
       hasToken(),
       describeCoolifyUrl(),
+      readApiSourceRanges().catch(() => []),
     ]);
     return reply.page('pages/settings/index.njk', {
       title: 'Settings',
       hasToken: isTokenSaved,
+      apiSourceRanges,
       ...coolify,
     });
   });

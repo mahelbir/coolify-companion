@@ -62,6 +62,17 @@ export async function listCoolifyContainers({isAll = false} = {}) {
   );
 }
 
+export async function inspectNetwork(name) {
+  try {
+    return await docker.getNetwork(name).inspect();
+  } catch (error) {
+    if (error.statusCode === StatusCodes.NOT_FOUND) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 export async function inspectContainer(nameOrId) {
   try {
     return await docker.getContainer(nameOrId).inspect();

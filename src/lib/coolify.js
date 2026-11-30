@@ -1,12 +1,13 @@
 import {isIPv4, isIPv6} from 'node:net';
 import {StatusCodes} from 'http-status-codes';
 import isInsideContainer from 'is-inside-container';
-import {execInContainer, inspectContainer} from './docker.js';
+import {execInContainer, inspectContainer, inspectNetwork} from './docker.js';
 import {createExpiringCache} from './expiring-cache.js';
 import {settings} from './settings.js';
 
 const COOLIFY_CONTAINER = 'coolify';
 const COOLIFY_DB_CONTAINER = 'coolify-db';
+const COOLIFY_NETWORK = 'coolify';
 const COOLIFY_PORT = 8080;
 const REQUEST_TIMEOUT_MS = 30000;
 const PUBLIC_ADDRESS_QUERY =
@@ -204,9 +205,19 @@ export function describeTokenCheck({isValid, status}) {
     return 'Coolify rejected the API token.';
   }
   if (status === StatusCodes.FORBIDDEN) {
-    return 'Coolify refused the API request. Enable API access and allow this address in Coolify settings.';
+    return 'Coolify refused the API request. Enable API access and add the range shown in Settings to Allowed IPs in Coolify.';
   }
   return `Coolify answered the token check with HTTP ${status}.`;
+}
+
+export function toNetworkRanges(network) {
+  return (network?.IPAM?.Config ?? [])
+    .map(entry => entry.Subnet)
+    .filter(Boolean);
+}
+
+export async function readApiSourceRanges() {
+  return toNetworkRanges(await inspectNetwork(COOLIFY_NETWORK));
 }
 
 export async function deploy(uuid) {

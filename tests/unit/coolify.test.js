@@ -3,6 +3,7 @@ import {
   describeTokenCheck,
   parseDeployBody,
   toCoolifyPublicUrl,
+  toNetworkRanges,
 } from '../../src/lib/coolify.js';
 import {createExpiringCache} from '../../src/lib/expiring-cache.js';
 
@@ -21,6 +22,20 @@ describe('describeTokenCheck', () => {
       /API access/,
     );
     expect(describeTokenCheck({isValid: false, status: 502})).toMatch(/502/);
+  });
+});
+
+describe('toNetworkRanges', () => {
+  it('lists every subnet of the Coolify network', () => {
+    const network = {
+      IPAM: {Config: [{Subnet: '10.0.1.0/24'}, {Subnet: 'fd00::/64'}, {}]},
+    };
+    expect(toNetworkRanges(network)).toEqual(['10.0.1.0/24', 'fd00::/64']);
+  });
+
+  it('lists nothing when the network is missing', () => {
+    expect(toNetworkRanges(null)).toEqual([]);
+    expect(toNetworkRanges({IPAM: {Config: null}})).toEqual([]);
   });
 });
 
