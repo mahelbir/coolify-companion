@@ -1,6 +1,7 @@
 (() => {
   const BUSY_ATTRIBUTE = 'data-busy';
   const POLL_TRIGGER = /\bevery\b/;
+  const SAFE_METHOD = /^(GET|HEAD)$/i;
   const HTMX_REQUEST_SELECTOR =
     '[hx-get], [hx-post], [hx-put], [hx-patch], [hx-delete]';
   const root = document.documentElement;
@@ -39,6 +40,13 @@
       !isSamePageLink(link)
     );
   }
+
+  document.addEventListener('htmx:config:request', event => {
+    const request = event.detail?.ctx?.request;
+    if (request && !SAFE_METHOD.test(request.method ?? '')) {
+      request.keepalive = true;
+    }
+  });
 
   document.addEventListener('htmx:before:request', event => {
     const ctx = event.detail?.ctx;

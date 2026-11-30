@@ -22,7 +22,7 @@
 
 {% macro imageList(row) %}
 {% if row.hasImageChoice %}
-<form class="flex min-w-0 flex-col gap-1.5" hx-post="/updates/resources/images" hx-trigger="change delay:400ms" hx-sync="queue last" hx-swap="none">
+<form class="flex min-w-0 flex-col gap-1.5" hx-post="/updates/resources/images" hx-trigger="change" hx-sync="queue last" hx-swap="none">
   <input type="hidden" name="key" value="{{ row.key }}">
   {% for image in row.images %}
   <div class="flex min-w-0 items-start gap-2" title="{{ 'Built locally: the image cannot be pulled' if image.isLocked else '' }}">
