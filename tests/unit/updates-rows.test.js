@@ -101,6 +101,19 @@ describe('buildUpdateRows', () => {
     expect(build()[2].hasImageChoice).toBe(false);
   });
 
+  it('says when an enabled resource has no image left to check', () => {
+    const [shop] = build({
+      resources: {
+        p1: {isEnabled: true, excludedServices: ['web', 'migrate', 'db']},
+      },
+    });
+    expect(shop).toMatchObject({
+      hasCheckedImage: false,
+      status: {type: 'warning', label: 'Nothing to check'},
+    });
+    expect(build()[0].hasCheckedImage).toBe(true);
+  });
+
   it('leaves out pull request previews', () => {
     const preview = {
       ...makeContainer('p1-pr-5', 'web', {resourceName: 'shop'}),

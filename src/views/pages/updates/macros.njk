@@ -76,7 +76,7 @@
     {% endif %}
   </div>
   <div class="flex justify-end">
-    <button type="button" class="button"{% if row.isLocked or row.isChecking %} disabled{% endif %}
+    <button type="button" class="button"{% if row.isChecking or not row.hasCheckedImage %} disabled{% endif %}
       hx-post="/updates/resources/check" hx-vals="{{ {key: row.key} | dump }}" hx-target="#{{ row.id }}" hx-swap="outerHTML">
       {{ icon('refresh', 'size-3.5') }} Check now
     </button>

@@ -39,12 +39,25 @@ export function toRowId(key) {
   return `update-${digest.slice(0, ROW_ID_LENGTH)}`;
 }
 
-export function describeStatus({record, isLocked, isChecking}) {
+export function describeStatus({
+  record,
+  isLocked,
+  isChecking,
+  isIdleWhileEnabled = false,
+}) {
   if (isChecking) {
     return {type: 'running', label: 'Checking…', message: '', at: null};
   }
   if (isLocked) {
     return {type: 'neutral', label: 'Built locally', message: '', at: null};
+  }
+  if (isIdleWhileEnabled) {
+    return {
+      type: 'warning',
+      label: 'Nothing to check',
+      message: 'Every image of this resource is left out.',
+      at: null,
+    };
   }
   const status = record && STATUS_BY_RESULT[record.result];
   if (!status) {
@@ -80,6 +93,10 @@ export function buildUpdateRows({
     const images = toImageGroups(resource.services, {setting, repoDigests});
     const isLocked = images.every(image => image.isLocked);
     const isRowChecking = isChecking(resource.key);
+    const isEnabled = !isLocked && setting.isEnabled;
+    const hasCheckedImage = images.some(
+      image => !image.isLocked && image.isIncluded,
+    );
     return {
       id: toRowId(resource.key),
       key: resource.key,
@@ -97,11 +114,17 @@ export function buildUpdateRows({
         images.some(image => !image.isLocked && !image.isIncluded),
       link: links.get(resource.project) ?? null,
       isLocked,
-      isEnabled: !isLocked && setting.isEnabled,
+      isEnabled,
+      hasCheckedImage,
       interval: setting.interval,
       isChecking: isRowChecking,
       result: isLocked ? null : (record?.result ?? null),
-      status: describeStatus({record, isLocked, isChecking: isRowChecking}),
+      status: describeStatus({
+        record,
+        isLocked,
+        isChecking: isRowChecking,
+        isIdleWhileEnabled: isEnabled && !hasCheckedImage,
+      }),
     };
   });
 }
