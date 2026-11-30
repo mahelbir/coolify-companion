@@ -33,16 +33,31 @@ describe('updatesSettingsSchema', () => {
     });
   });
 
-  it('keeps resource settings once they exist', () => {
-    const resources = {
-      p1: {isEnabled: false, interval: '1d', excludedServices: []},
-    };
+  it('lays a resource saved before the move on top of the moved choices', () => {
     expect(
       updatesSettingsSchema.parse({
-        resources,
-        services: {'p1/web': {isEnabled: true, interval: '6h'}},
+        resources: {p1: {isEnabled: false}},
+        services: {
+          'p1/web': {isEnabled: true, interval: '6h'},
+          'p2/app': {isEnabled: true, interval: '1d'},
+        },
       }),
-    ).toEqual({resources: {p1: {...resources.p1, onlyServices: null}}});
+    ).toEqual({
+      resources: {
+        p1: {
+          isEnabled: false,
+          interval: '6h',
+          excludedServices: [],
+          onlyServices: ['web'],
+        },
+        p2: {
+          isEnabled: true,
+          interval: '1d',
+          excludedServices: [],
+          onlyServices: ['app'],
+        },
+      },
+    });
     expect(updatesSettingsSchema.parse(undefined)).toEqual({resources: {}});
   });
 });
