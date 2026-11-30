@@ -2,7 +2,7 @@
 <form id="token-form" class="flex flex-col gap-4" hx-post="/settings/token" hx-target="#token-form" hx-swap="outerHTML">
   {% call field('api-token', 'API token', 'Create one in Coolify under Keys & Tokens > API Tokens with the deploy permission. Coolify Companion stores it in its data folder.') %}
   <input id="api-token" name="apiToken" type="password" autocomplete="off" spellcheck="false" class="input w-full sm:max-w-md"
-    placeholder="{{ 'Saved. Enter a new token to replace it.' if hasToken else 'Paste a Coolify API token' }}">
+    placeholder="{{ 'Paste a new token to replace it' if hasToken else 'Paste a Coolify API token' }}">
   {% endcall %}
   <div class="flex flex-wrap items-center gap-2">
     <button type="submit" class="button button-highlighted">Save</button>
