@@ -180,6 +180,7 @@ describe('backups settings', () => {
         keepCount: 5,
         keepDays: 0,
         excludedDatabases: [],
+        onlyServices: ['web', 'worker'],
       },
       b: {
         isEnabled: false,
@@ -187,6 +188,7 @@ describe('backups settings', () => {
         keepCount: 4,
         keepDays: 0,
         excludedDatabases: [],
+        onlyServices: null,
       },
     });
   });

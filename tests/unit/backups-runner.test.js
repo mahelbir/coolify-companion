@@ -60,6 +60,9 @@ function createRunner({settings = {}, containers = [], ...overrides} = {}) {
     fsRoot: root,
     now: () => clock,
     readSettings: async () => config,
+    writeResourceSettings: async (key, patch) => {
+      config.resources[key] = {...config.resources[key], ...patch};
+    },
     readState: async () => store,
     patchState: async patch => {
       store = backupsStateSchema.parse(merge(structuredClone(store), patch));
@@ -209,6 +212,39 @@ describe('backups run', () => {
     expect(store.resources[RESOURCE].lastSnapshot).toMatchObject({
       status: 'success',
       message: '1 snapshot taken',
+    });
+  });
+
+  it('keeps moved choices to the databases of the services that were on', async () => {
+    createSqliteFile('/data/app/app.db');
+    createSqliteFile('/data/worker/worker.db');
+    const settings = {
+      services: {
+        [WEB]: {isEnabled: true},
+        [`${RESOURCE}/worker`]: {isEnabled: false},
+      },
+    };
+    let config;
+    const runner = createRunner({
+      settings,
+      containers: [
+        container(WEB, ['/data/app']),
+        container(`${RESOURCE}/worker`, ['/data/worker']),
+      ],
+      readSettings: async () => {
+        config ??= backupsSettingsSchema.parse(settings);
+        return config;
+      },
+      writeResourceSettings: async (key, patch) => {
+        config.resources[key] = {...config.resources[key], ...patch};
+      },
+    });
+    await runner.run();
+    expect(snapshotNames('/data/app/app.db')).toHaveLength(1);
+    expect(snapshotNames('/data/worker/worker.db')).toEqual([]);
+    expect(config.resources[RESOURCE]).toMatchObject({
+      excludedDatabases: ['/data/worker/worker.db'],
+      onlyServices: null,
     });
   });
 

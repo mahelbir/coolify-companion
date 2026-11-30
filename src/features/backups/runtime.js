@@ -1,7 +1,12 @@
 import {getResourceLinks} from '../../lib/coolify.js';
 import {listCoolifyContainers} from '../../lib/docker.js';
 import {HOST_ROOT} from '../../lib/host-fs.js';
-import {patchState, settings, state} from '../../lib/settings.js';
+import {
+  patchSettings,
+  patchState,
+  settings,
+  state,
+} from '../../lib/settings.js';
 import {readHostMountTable} from './mount-table.js';
 import {runLsof} from './open-files.js';
 import {createBackupsRunner} from './runner.js';
@@ -38,5 +43,7 @@ export function getBackupsRunner() {
     readSettings: readBackupsSettings,
     readState: readBackupsState,
     patchState: patchBackupsState,
+    writeResourceSettings: (key, patch) =>
+      patchSettings({backups: {resources: {[key]: patch}}}),
   });
 }

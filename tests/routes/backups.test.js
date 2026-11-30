@@ -246,6 +246,7 @@ describe('backups settings', () => {
       keepCount: 5,
       keepDays: 7,
       excludedDatabases: [],
+      onlyServices: null,
     });
     const invalid = await post(
       '/backups/resources',

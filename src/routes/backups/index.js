@@ -22,7 +22,10 @@ import {
   readBackupsSettings,
   readBackupsState,
 } from '../../features/backups/runtime.js';
-import {MAX_KEEP} from '../../features/backups/settings-schema.js';
+import {
+  isDatabaseExcluded,
+  MAX_KEEP,
+} from '../../features/backups/settings-schema.js';
 import {
   buildResourceList,
   readResourceListQuery,
@@ -180,17 +183,21 @@ export default async function backupsRoutes(fastify) {
         hasDatabaseChoice,
         databases,
       });
-      const settings = {...choices, excludedDatabases};
-      await patchSettings({backups: {resources: {[key]: settings}}});
+      const patch = {
+        ...choices,
+        excludedDatabases,
+        ...(hasDatabaseChoice && {onlyServices: null}),
+      };
+      await patchSettings({backups: {resources: {[key]: patch}}});
       reply.toast('success', 'Saved.');
-      const excluded = new Set(excludedDatabases);
+      const settings = {...row.settings, ...patch};
       return reply.viewAsync(ROW, {
         row: {
           ...row,
           settings,
           databases: row.databases.map(database => ({
             ...database,
-            isIncluded: !excluded.has(database.path),
+            isIncluded: !isDatabaseExcluded(settings, database),
           })),
         },
       });

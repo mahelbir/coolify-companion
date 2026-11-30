@@ -17,7 +17,17 @@ export const backupsResourceSchema = z.object({
   keepCount: z.number().int().min(0).max(MAX_KEEP).default(2),
   keepDays: z.number().int().min(0).max(MAX_KEEP).default(0),
   excludedDatabases: z.array(z.string()).default([]),
+  onlyServices: z.array(z.string()).nullable().default(null),
 });
+
+export function isDatabaseExcluded(setting, database) {
+  const onlyServices = setting?.onlyServices ?? null;
+  return (
+    (setting?.excludedDatabases ?? []).includes(database.path) ||
+    (onlyServices !== null &&
+      !database.services.some(service => onlyServices.includes(service)))
+  );
+}
 
 function toLongestKeep(values) {
   return values.includes(KEEP_ALL) ? KEEP_ALL : Math.max(...values);
@@ -36,6 +46,8 @@ function toResourceSettings(services) {
     keepCount: toLongestKeep(chosen.map(({keepCount}) => keepCount)),
     keepDays: toLongestKeep(chosen.map(({keepDays}) => keepDays)),
     excludedDatabases: [],
+    onlyServices:
+      enabled.length > 0 ? enabled.map(({service}) => service) : null,
   };
 }
 

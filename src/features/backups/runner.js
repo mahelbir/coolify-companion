@@ -19,7 +19,7 @@ import {
   toLocalPath,
 } from './layout.js';
 import {listOpenFilesChecked} from './open-files.js';
-import {getResourceSettings} from './settings-schema.js';
+import {getResourceSettings, isDatabaseExcluded} from './settings-schema.js';
 import {
   discoverDatabases,
   toForeignResourcePaths,
@@ -131,6 +131,7 @@ function toIntervalSeconds(config) {
 
 export function createBackupsRunner(deps) {
   const {fsRoot, now, readSettings, readState, patchState} = deps;
+  const writeResourceSettings = deps.writeResourceSettings ?? (async () => {});
   const runTimeoutMs = deps.runTimeoutMs ?? RUN_TIMEOUT_MS;
   const resolvePath =
     deps.resolveHostPath ?? (hostPath => resolveHostPath(hostPath, {fsRoot}));
@@ -317,7 +318,24 @@ export function createBackupsRunner(deps) {
     }
   }
 
-  async function snapshotResourceDatabases(context, key, config) {
+  async function settleOnlyServices(key, config, databases) {
+    if (!config?.onlyServices) {
+      return config;
+    }
+    const patch = {
+      excludedDatabases: uniq([
+        ...config.excludedDatabases,
+        ...databases
+          .filter(database => isDatabaseExcluded(config, database))
+          .map(database => database.path),
+      ]),
+      onlyServices: null,
+    };
+    await writeResourceSettings(key, patch);
+    return {...config, ...patch};
+  }
+
+  async function snapshotResourceDatabases(context, key, savedConfig) {
     const {groups, seen, nowMs, signal} = context;
     const outcome = {errors: [], snapshotCount: 0, hasAttempted: false};
     signal.throwIfAborted();
@@ -326,13 +344,14 @@ export function createBackupsRunner(deps) {
       outcome.errors.push('No container of this resource was found');
       return outcome;
     }
-    const excluded = new Set(config.excludedDatabases);
-    const isIncluded = databasePath => !excluded.has(databasePath);
-    const options = {config, intervalS: toIntervalSeconds(config)};
+    const options = {
+      config: savedConfig,
+      intervalS: toIntervalSeconds(savedConfig),
+    };
     const saved = context.savedResources[key];
     const savedPaths = (saved?.databases ?? [])
-      .map(database => database.path)
-      .filter(isIncluded);
+      .filter(database => !isDatabaseExcluded(savedConfig, database))
+      .map(database => database.path);
     const isDiscoveryDue = await needsDiscovery(context, {
       savedPaths,
       scannedAt: saved?.scannedAt ?? null,
@@ -352,8 +371,13 @@ export function createBackupsRunner(deps) {
     if (discovery.databases.length === 0) {
       outcome.errors.push('No SQLite database was found in its mounts');
     }
+    const config = await settleOnlyServices(
+      key,
+      savedConfig,
+      discovery.databases,
+    );
     for (const database of discovery.databases) {
-      if (!isIncluded(database.path) || seen.has(database.key)) {
+      if (isDatabaseExcluded(config, database) || seen.has(database.key)) {
         continue;
       }
       seen.add(database.key);
@@ -562,6 +586,11 @@ export function createBackupsRunner(deps) {
         await patchState({
           resources: {[group.key]: toScanRecord(discovery, now())},
         });
+        await settleOnlyServices(
+          group.key,
+          config.resources[group.key],
+          discovery.databases,
+        );
       }
     } finally {
       timer.stop();

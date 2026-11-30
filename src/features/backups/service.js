@@ -9,7 +9,7 @@ import {
   readBackupsSettings,
   readBackupsState,
 } from './runtime.js';
-import {getResourceSettings} from './settings-schema.js';
+import {getResourceSettings, isDatabaseExcluded} from './settings-schema.js';
 import {backupsTask} from './task.js';
 
 const logger = createLogger('backups');
@@ -116,13 +116,12 @@ async function loadContainers() {
 }
 
 function toScanState(key, {saved, settings, serviceNames}) {
-  const excluded = new Set(settings.excludedDatabases);
   return {
     key,
     domId: toDomId(key),
     databases: (saved?.databases ?? []).map(database => ({
       ...database,
-      isIncluded: !excluded.has(database.path),
+      isIncluded: !isDatabaseExcluded(settings, database),
     })),
     hasSeveralServices: serviceNames.length > 1,
     scannedAt: saved?.scannedAt ?? null,
