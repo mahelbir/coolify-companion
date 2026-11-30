@@ -34,6 +34,7 @@ import {
 
 export const RUN_TIMEOUT_MS = 30 * 60 * 1000;
 const MAX_STORED_ERRORS = 50;
+const NOT_RUNNING_MESSAGE = 'The resource is not running.';
 
 export function groupBackupResources(
   containers,
@@ -530,7 +531,10 @@ export function createBackupsRunner(deps) {
       ...groupBackupResources(containers, config).values(),
     ].filter(group => resourceKey === null || group.key === resourceKey);
     if (resourceKey !== null && groups.length === 0) {
-      return {errors: [`${resourceKey}: the resource is not running`]};
+      await patchState({
+        resources: {[resourceKey]: {scanError: NOT_RUNNING_MESSAGE}},
+      });
+      return {errors: [`${resourceKey}: ${NOT_RUNNING_MESSAGE}`]};
     }
     const timer = startRunTimer(runTimeoutMs);
     const discoveryContext = {

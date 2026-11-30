@@ -523,7 +523,10 @@ describe('backups run', () => {
     expect(store.resources.other.scanError).toContain('/data/gone');
 
     expect(await runner.scan({resourceKey: 'ghost'})).toEqual({
-      errors: ['ghost: the resource is not running'],
+      errors: ['ghost: The resource is not running.'],
     });
+    expect(store.resources.ghost.scanError).toBe(
+      'The resource is not running.',
+    );
   });
 });
