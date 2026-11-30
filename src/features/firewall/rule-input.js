@@ -59,6 +59,32 @@ export const deleteInputSchema = z.object({
   signature: z.string().trim().min(1).max(1000),
 });
 
+const SELECTED_RULE_PATTERN = /^(\d+):([\s\S]+)$/;
+const SELECT_RULES_MESSAGE = 'Select at least one rule.';
+
+export function toSelectedRuleValue({number, signature}) {
+  return `${number}:${signature}`;
+}
+
+const selectedRuleSchema = z
+  .string()
+  .regex(SELECTED_RULE_PATTERN, {error: SELECT_RULES_MESSAGE})
+  .transform(value => {
+    const [, number, signature] = SELECTED_RULE_PATTERN.exec(value);
+    return {number, signature};
+  })
+  .pipe(deleteInputSchema);
+
+export const bulkDeleteInputSchema = z.object({
+  rules: z.preprocess(
+    value => (value === undefined ? [] : [value].flat()),
+    z
+      .array(selectedRuleSchema)
+      .min(1, {error: SELECT_RULES_MESSAGE})
+      .max(MAX_RULE_NUMBER),
+  ),
+});
+
 export function buildAddRuleArgv(input) {
   const {action, port, protocol, source, comment} =
     ruleInputSchema.parse(input);

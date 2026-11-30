@@ -10,6 +10,10 @@ function getRuleRow(page, source) {
   });
 }
 
+function getRuleNumbers(page) {
+  return page.locator('#firewall-rules .data-table-row > span:nth-child(2)');
+}
+
 test('lists the UFW rules and locks the SSH rule', async ({page}) => {
   await page.goto('/firewall');
   const rules = page.locator('#firewall-rules');
@@ -56,6 +60,28 @@ test('deletes a rule after confirming', async ({page}) => {
   await dialog.getByRole('button', {name: 'Delete'}).click();
   await expect(page.getByText('Rule 3 deleted.')).toBeVisible();
   await expect(getRuleRow(page, OFFICE_SOURCE)).toHaveCount(0);
+});
+
+test('sorts the rules by port and deletes a selection at once', async ({
+  page,
+}) => {
+  await page.goto('/firewall');
+  const form = page.locator('form[hx-post="/firewall/rules"]');
+  for (const port of ['6379', '443']) {
+    await form.getByRole('textbox', {name: 'Port'}).fill(port);
+    await form.getByRole('button', {name: 'Add rule'}).click();
+    await expect(page.getByText('Rule added').last()).toBeVisible();
+  }
+  await expect(getRuleNumbers(page)).toHaveText(['1', '4', '2', '3']);
+
+  await page.getByRole('checkbox', {name: 'Select rule 3'}).click();
+  await page.getByRole('checkbox', {name: 'Select rule 4'}).click();
+  await page.getByRole('button', {name: 'Delete 2 selected'}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Delete the selected rules?');
+  await dialog.getByRole('button', {name: 'Delete'}).click();
+  await expect(page.getByText('2 rules deleted.')).toBeVisible();
+  await expect(getRuleNumbers(page)).toHaveText(['1', '2']);
 });
 
 test('refreshes the rules in place', async ({page}) => {

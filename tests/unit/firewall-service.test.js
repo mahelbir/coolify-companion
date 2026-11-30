@@ -27,6 +27,13 @@ function createFakes({
       return {exitCode: 0, stdout: statusOutput(state.rules), stderr: ''};
     }
     if (argv[2] === 'delete') {
+      if (argv[3] === state.failingDelete) {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: `ERROR: Could not delete rule ${argv[3]}\n`,
+        };
+      }
       state.rules.splice(Number(argv[3]) - 1, 1);
       return {exitCode: 0, stdout: 'Rule deleted\n', stderr: ''};
     }
@@ -107,6 +114,61 @@ describe('deleteRule', () => {
       false,
       true,
     ]);
+  });
+});
+
+describe('deleteRules', () => {
+  const SELECTED = [
+    {number: 2, signature: '5432/tcp ALLOW FWD 10.0.0.0/24'},
+    {number: 3, signature: '6379/tcp ALLOW FWD 10.0.0.5'},
+  ];
+
+  function deleteCalls(state) {
+    return state.calls
+      .filter(argv => argv[2] === 'delete')
+      .map(argv => argv[3]);
+  }
+
+  it('deletes from the highest number down so numbers stay valid', async () => {
+    const {service, state} = createFakes({rules: RULES});
+    const outcome = await service.deleteRules([...SELECTED, SELECTED[0]]);
+    expect(outcome).toMatchObject({
+      type: 'success',
+      message: '2 rules deleted.',
+    });
+    expect(deleteCalls(state)).toEqual(['3', '2']);
+  });
+
+  it('deletes nothing when one rule moved', async () => {
+    const {service, state} = createFakes({rules: RULES});
+    const outcome = await service.deleteRules([
+      SELECTED[0],
+      {number: 3, signature: '6379/tcp ALLOW FWD Anywhere'},
+    ]);
+    expect(outcome.type).toBe('error');
+    expect(deleteCalls(state)).toEqual([]);
+  });
+
+  it('names every locked rule and deletes nothing', async () => {
+    const {service, state} = createFakes({
+      rules: RULES,
+      sshConfig: 'Port 6379\nPort 5432\n',
+    });
+    const outcome = await service.deleteRules(SELECTED);
+    expect(outcome.message).toMatch(
+      /^Rules 2, 3 cover SSH \(.+\) and are locked\.$/,
+    );
+    expect(deleteCalls(state)).toEqual([]);
+  });
+
+  it('reports how far it got when UFW fails midway', async () => {
+    const {service, state} = createFakes({rules: RULES});
+    state.failingDelete = '2';
+    const outcome = await service.deleteRules(SELECTED);
+    expect(outcome.message).toBe(
+      'Deleted 1 of 2 rules, then UFW said: ERROR: Could not delete rule 2',
+    );
+    expect(deleteCalls(state)).toEqual(['3', '2']);
   });
 });
 

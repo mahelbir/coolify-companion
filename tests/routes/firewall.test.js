@@ -238,4 +238,39 @@ describe('firewall actions', () => {
     expect(toastOf(response).message).toContain('locked');
     expect(host.calls.some(argv => argv[2] === 'delete')).toBe(false);
   });
+
+  it('deletes the selected rules from the highest number down', async () => {
+    const host = createFakeHost();
+    host.rules.push('[ 3] 5432/udp                   ALLOW FWD   10.0.0.9');
+    await startApp(host);
+    const response = await postForm('/firewall/rules/delete-selected', [
+      ['rules', '2:5432/tcp ALLOW FWD 10.0.0.0/24 # office-db'],
+      ['rules', '3:5432/udp ALLOW FWD 10.0.0.9'],
+    ]);
+    expect(toastOf(response)).toEqual({
+      type: 'success',
+      message: '2 rules deleted.',
+    });
+    const deletes = host.calls.filter(argv => argv[2] === 'delete');
+    expect(deletes.map(argv => argv[3])).toEqual(['3', '2']);
+  });
+
+  it('asks for a selection before a bulk delete', async () => {
+    const host = createFakeHost();
+    await startApp(host);
+    const response = await postForm('/firewall/rules/delete-selected', {});
+    expect(response.statusCode).toBe(422);
+    expect(toastOf(response).message).toBe('Select at least one rule.');
+  });
+
+  it('deletes nothing when the selection holds an SSH rule', async () => {
+    const host = createFakeHost();
+    await startApp(host);
+    const response = await postForm('/firewall/rules/delete-selected', [
+      ['rules', '1:22/tcp ALLOW IN Anywhere'],
+      ['rules', '2:5432/tcp ALLOW FWD 10.0.0.0/24 # office-db'],
+    ]);
+    expect(toastOf(response).message).toContain('locked');
+    expect(host.calls.some(argv => argv[2] === 'delete')).toBe(false);
+  });
 });

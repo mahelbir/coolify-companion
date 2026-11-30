@@ -1,8 +1,24 @@
-{% from "components/ui.njk" import icon, callout, card, statusBadge, confirmButton, emptyState %}
+{% from "components/ui.njk" import icon, callout, card, statusBadge, confirmButton, emptyState, checkbox %}
 
 {% set actionStyles = {allow: 'success', limit: 'warning', deny: 'error', reject: 'error'} %}
 {% set directionLabels = {in: 'in', out: 'out', fwd: 'route'} %}
-{% set gridClass = 'min-w-[760px] grid-cols-[3rem_minmax(9rem,1.3fr)_7.5rem_minmax(9rem,1.2fr)_minmax(6rem,1fr)_6rem]' %}
+{% set gridClass = 'min-w-[800px] grid-cols-[2rem_3rem_minmax(9rem,1.3fr)_7.5rem_minmax(9rem,1.2fr)_minmax(6rem,1fr)_6rem]' %}
+{% set selection %}{
+  count: 0,
+  boxes() {
+    return [...this.$root.querySelectorAll('input[name=rules]')];
+  },
+  sync() {
+    const boxes = this.boxes();
+    this.count = boxes.filter(box => box.checked).length;
+    this.$refs.selectAll.checked = boxes.length > 0 && this.count === boxes.length;
+    this.$refs.selectAll.indeterminate = this.count > 0 && this.count < boxes.length;
+  },
+  selectAll(isChecked) {
+    this.boxes().forEach(box => { box.checked = isChecked; });
+    this.sync();
+  }
+}{% endset %}
 
 <div id="firewall-rules">
   {% if state == 'docker-error' %}
@@ -10,8 +26,9 @@
   {% elif state == 'missing' %}
   {% call callout('warning', 'ufw-manager stopped') %}The ufw-manager container is not running anymore. Start it again and reload this page.{% endcall %}
   {% else %}
-  {% call card('Rules', 'Numbered as UFW lists them. Route rules filter traffic to published container ports.') %}
-  <div class="flex flex-col gap-3">
+  {% set deletableCount = (firewall.rules | rejectattr('isLocked') | length) if firewall else 0 %}
+  {% call card('Rules', 'Sorted by port. # is the UFW order: the first rule that matches wins. Route rules filter traffic to published container ports.') %}
+  <div class="flex flex-col gap-3" x-data="{{ selection }}">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-neutral-600 dark:text-fg-dim">
         <span class="flex items-center gap-2">UFW
@@ -22,7 +39,19 @@
         </span>
         <span class="flex items-center gap-1.5">{{ icon('shield-alert', 'size-3.5') }}SSH port{{ 's' if sshPorts | length > 1 }} <span class="font-mono text-neutral-800 dark:text-fg">{{ sshPorts | join(', ') }}</span></span>
       </div>
-      <button type="button" class="button" hx-get="/firewall" hx-target="#firewall-rules" hx-swap="outerHTML" hx-disable="this">{{ icon('refresh', 'size-3.5') }}Refresh</button>
+      <div class="flex flex-wrap items-center gap-2">
+        {% if deletableCount %}
+        <div x-show="count > 0" x-cloak>
+          {% call confirmButton('', 'Delete the selected rules?', 'UFW removes them one at a time, from the highest number down.', {
+            'hx-post': '/firewall/rules/delete-selected',
+            'hx-include': '#firewall-rules [name=rules]',
+            'hx-target': '#firewall-rules',
+            'hx-swap': 'outerHTML'
+          }, 'Delete') %}{{ icon('trash', 'size-3.5') }}Delete <span x-text="count"></span> selected{% endcall %}
+        </div>
+        {% endif %}
+        <button type="button" class="button" hx-get="/firewall" hx-target="#firewall-rules" hx-swap="outerHTML" hx-disable="this">{{ icon('refresh', 'size-3.5') }}Refresh</button>
+      </div>
     </div>
 
     {% if sshErrors | length %}
@@ -39,6 +68,7 @@
     {% if firewall.rules | length %}
     <div class="data-table -mx-4 -mb-4 border-t border-neutral-200 dark:border-white/[0.06]">
       <div class="data-table-header rounded-none! {{ gridClass }}">
+        <span>{% if deletableCount %}{{ checkbox('rules-select-all', 'selectAll', false, '', false, {'x-ref': 'selectAll', 'aria-label': 'Select every rule', '@change': 'selectAll($el.checked)'}) }}{% endif %}</span>
         <span>#</span>
         <span>To</span>
         <span>Action</span>
@@ -48,6 +78,7 @@
       </div>
       {% for rule in firewall.rules %}
       <div class="data-table-row border-b border-neutral-200 last:border-b-0 dark:border-white/[0.07] {{ gridClass }}">
+        <span>{% if not rule.isLocked %}{{ checkbox('rule-' ~ rule.number ~ '-select', 'rules', false, '', false, {'aria-label': 'Select rule ' ~ rule.number, '@change': 'sync()'}, rule.selectValue) }}{% endif %}</span>
         <span class="text-[12px] text-neutral-500 tabular-nums dark:text-fg-dim">{{ rule.number }}</span>
         <span class="flex min-w-0 items-center gap-2">
           <span class="truncate font-mono text-[12px] text-black dark:text-fg" title="{{ rule.to }}">{{ rule.to }}</span>
@@ -72,7 +103,7 @@
       {% endfor %}
     </div>
     {% else %}
-    {{ emptyState('No rules yet', 'Add a rule below or start from a template.', 'shield-alert') }}
+    {{ emptyState('No rules yet', 'Add a rule above or start from a template.', 'shield-alert') }}
     {% endif %}
     {% endif %}
   </div>

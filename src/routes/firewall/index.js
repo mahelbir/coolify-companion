@@ -2,6 +2,7 @@ import {StatusCodes} from 'http-status-codes';
 import {config} from '../../config/index.js';
 import {UFW_MANAGER_URL} from '../../features/firewall/detection.js';
 import {
+  bulkDeleteInputSchema,
   deleteInputSchema,
   ruleInputSchema,
 } from '../../features/firewall/rule-input.js';
@@ -69,6 +70,17 @@ export default async function firewallRoutes(fastify, opts) {
         return refuse(reply, toValidationMessage(request.validationError));
       }
       return respond(reply, await service.deleteRule(request.body));
+    },
+  );
+
+  fastify.post(
+    '/rules/delete-selected',
+    {schema: {body: bulkDeleteInputSchema}, attachValidation: true},
+    async (request, reply) => {
+      if (request.validationError) {
+        return refuse(reply, toValidationMessage(request.validationError));
+      }
+      return respond(reply, await service.deleteRules(request.body.rules));
     },
   );
 }

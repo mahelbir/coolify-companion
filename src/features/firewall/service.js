@@ -1,5 +1,5 @@
 import {glob, readFile} from 'node:fs/promises';
-import {Mutex} from 'es-toolkit';
+import {Mutex, uniq} from 'es-toolkit';
 import {config} from '../../config/index.js';
 import {DEFAULT_UFW_MANAGER_IMAGE} from '../../config/schema.js';
 import {docker, execInContainer, inspectContainer} from '../../lib/docker.js';
@@ -10,7 +10,9 @@ import {
   buildDeleteRuleArgv,
   LIST_RULES_ARGV,
   ruleInputSchema,
+  toSelectedRuleValue,
 } from './rule-input.js';
+import {sortRulesByPort} from './rule-order.js';
 import {isBlockingSshRule, isRuleLocked} from './ssh-guard.js';
 import {detectSshPorts} from './ssh-ports.js';
 import {loadTemplates} from './templates.js';
@@ -57,6 +59,13 @@ function failure(message, shouldRefresh = true) {
 
 function formatPorts(ports) {
   return ports.join(', ');
+}
+
+function describeLockedRules(numbers, sshPorts) {
+  const ports = formatPorts(sshPorts);
+  return numbers.length === 1
+    ? `Rule ${numbers[0]} covers SSH (${ports}) and is locked.`
+    : `Rules ${numbers.join(', ')} cover SSH (${ports}) and are locked.`;
 }
 
 export function createFirewallService({
@@ -121,9 +130,10 @@ export function createFirewallService({
     const rules = (firewall?.rules ?? []).map(rule => ({
       ...rule,
       isLocked: isRuleLocked(rule, ssh.ports),
+      selectValue: toSelectedRuleValue(rule),
     }));
     return {
-      firewall: firewall && {...firewall, rules},
+      firewall: firewall && {...firewall, rules: sortRulesByPort(rules)},
       listError,
       sshPorts: ssh.ports,
       sshErrors: ssh.errors,
@@ -191,9 +201,8 @@ export function createFirewallService({
     });
   }
 
-  function deleteRule({number, signature}) {
+  function deleteRules(selected) {
     return runExclusive(async () => {
-      const argv = buildDeleteRuleArgv(number);
       const container = await locate();
       if (!container) {
         return failure('ufw-manager is not running.');
@@ -205,23 +214,50 @@ export function createFirewallService({
       if (listError !== null) {
         return failure(listError);
       }
-      const rule = firewall.rules.find(item => item.number === number);
-      if (!rule || rule.signature !== signature) {
+      const rulesByNumber = new Map(
+        firewall.rules.map(rule => [rule.number, rule]),
+      );
+      const isStale = selected.some(
+        ({number, signature}) =>
+          rulesByNumber.get(number)?.signature !== signature,
+      );
+      if (isStale) {
         return failure(STALE_RULE_MESSAGE);
       }
-      if (isRuleLocked(rule, ssh.ports)) {
-        return failure(
-          `Rule ${number} covers SSH (${formatPorts(ssh.ports)}) and is locked.`,
-        );
+      const numbers = uniq(selected.map(({number}) => number)).sort(
+        (left, right) => right - left,
+      );
+      const locked = numbers.filter(number =>
+        isRuleLocked(rulesByNumber.get(number), ssh.ports),
+      );
+      if (locked.length > 0) {
+        return failure(describeLockedRules(locked.toReversed(), ssh.ports));
       }
-      const outcome = describeExecResult(await exec(container.id, argv));
-      return outcome.isOk
-        ? success(`Rule ${number} deleted.`)
-        : failure(outcome.message);
+      for (const [index, number] of numbers.entries()) {
+        const outcome = describeExecResult(
+          await exec(container.id, buildDeleteRuleArgv(number)),
+        );
+        if (!outcome.isOk) {
+          return failure(
+            index === 0
+              ? outcome.message
+              : `Deleted ${index} of ${numbers.length} rules, then UFW said: ${outcome.message}`,
+          );
+        }
+      }
+      return success(
+        numbers.length === 1
+          ? `Rule ${numbers[0]} deleted.`
+          : `${numbers.length} rules deleted.`,
+      );
     });
   }
 
-  return {getRulesBlock, getPage, addRule, deleteRule};
+  function deleteRule(rule) {
+    return deleteRules([rule]);
+  }
+
+  return {getRulesBlock, getPage, addRule, deleteRule, deleteRules};
 }
 
 export const firewallService = createFirewallService({
