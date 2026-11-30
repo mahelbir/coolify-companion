@@ -27,6 +27,13 @@ export const checkboxField = z
   .optional()
   .transform(value => value === 'true');
 
+export function listField(arraySchema) {
+  return z.preprocess(
+    value => (value === undefined ? [] : [value].flat()),
+    arraySchema,
+  );
+}
+
 export const absolutePathField = z
   .string()
   .trim()

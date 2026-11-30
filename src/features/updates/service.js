@@ -20,12 +20,12 @@ const puller = createImagePuller({
   readDockerConfig,
 });
 
-async function readServices() {
-  return (await settings.get('updates.services')) ?? {};
+async function readResources() {
+  return (await settings.get('updates.resources')) ?? {};
 }
 
 async function readRecords() {
-  return (await state.get('updates.services')) ?? {};
+  return (await state.get('updates.resources')) ?? {};
 }
 
 export const updateChecker = createUpdateChecker({
@@ -35,10 +35,10 @@ export const updateChecker = createUpdateChecker({
   pullImage: reference => puller.pull(reference),
   deploy,
   verifyToken: () => verifyToken(),
-  readServices,
+  readResources,
   readRecords,
   writeRecord: (key, record) =>
-    patchState({updates: {services: {[key]: record}}}),
+    patchState({updates: {resources: {[key]: record}}}),
   writeTokenError: tokenError => patchState({updates: {tokenError}}),
   onError: error => logger.error({err: error}, 'Update check failed'),
 });
@@ -69,15 +69,15 @@ async function readContainers() {
 }
 
 export async function loadUpdateRows({key = null} = {}) {
-  const [{containers: all, dockerError}, services, records, links] =
+  const [{containers: all, dockerError}, resources, records, links] =
     await Promise.all([
       readContainers(),
-      readServices(),
+      readResources(),
       readRecords(),
       getResourceLinks().catch(() => new Map()),
     ]);
   const containers =
-    key === null ? all : all.filter(container => container.key === key);
+    key === null ? all : all.filter(container => container.project === key);
   let repoDigests = new Map();
   if (containers.length > 0) {
     repoDigests =
@@ -88,7 +88,7 @@ export async function loadUpdateRows({key = null} = {}) {
   const rows = buildUpdateRows({
     containers,
     repoDigests,
-    services,
+    resources,
     records,
     links,
     isChecking: rowKey => updateChecker.isChecking(rowKey),

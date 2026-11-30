@@ -1,11 +1,10 @@
 import {delay} from 'es-toolkit';
 import {describe, expect, it} from 'vitest';
 import {
-  collectServices,
+  collectResources,
   createUpdateChecker,
-  groupByResource,
   isPreviewContainer,
-  selectDueServices,
+  selectDueResources,
 } from '../../src/features/updates/checker.js';
 import {CheckResult} from '../../src/features/updates/state-schema.js';
 
@@ -42,14 +41,17 @@ function digestsFor(containers, lockedKeys = []) {
 
 function enableAll(containers, interval = '1d') {
   return Object.fromEntries(
-    containers.map(container => [container.key, {isEnabled: true, interval}]),
+    containers.map(container => [
+      container.project,
+      {isEnabled: true, interval, excludedServices: []},
+    ]),
   );
 }
 
 function createHarness({
   containers,
   lockedKeys = [],
-  services = enableAll(containers),
+  resources = enableAll(containers),
   records = {},
   latestIds = {},
   tokenCheck = {isValid: true, status: 400},
@@ -97,7 +99,7 @@ function createHarness({
       }
       return tokenCheck;
     },
-    readServices: async () => services,
+    readResources: async () => resources,
     readRecords: async () => records,
     writeRecord: async (key, record) => {
       await delay(recordWaitMs);
@@ -120,62 +122,87 @@ function createHarness({
   };
 }
 
-describe('selectDueServices', () => {
+describe('selectDueResources', () => {
   const containers = [
     makeContainer('p1', 'web'),
-    makeContainer('p1', 'web'),
+    makeContainer('p1', 'web', {replica: 2}),
     makeContainer('p1', 'worker'),
     makeContainer('p2', 'app'),
     makeContainer('p3', 'built'),
     makeContainer('p4', 'off'),
+    makeContainer('p5', 'busy'),
   ];
 
-  it('keeps enabled, due, pullable services once each', () => {
-    const services = enableAll(containers);
-    services['p4/off'].isEnabled = false;
-    const due = selectDueServices({
+  it('keeps enabled, due resources with their pullable services', () => {
+    const resources = enableAll(containers);
+    resources.p4.isEnabled = false;
+    const due = selectDueResources({
       containers,
       repoDigests: digestsFor(containers, ['p3/built']),
-      services,
+      resources,
       records: {
-        'p2/app': {
+        p2: {
           checkedAt: new Date(NOW - 1000).toISOString(),
           result: CheckResult.UP_TO_DATE,
         },
       },
       now: NOW,
-      checkingKeys: new Set(['p1/worker']),
+      checkingKeys: new Set(['p5']),
     });
-    expect(due.map(container => container.key)).toEqual(['p1/web']);
+    expect(due.map(resource => resource.key)).toEqual(['p1']);
+    expect(due[0].services.map(service => service.service)).toEqual([
+      'web',
+      'worker',
+    ]);
   });
 
-  it('leaves out pull request previews', () => {
-    const containers = [
-      makeContainer('p1', 'web', {pullRequestId: 0}),
-      makeContainer('p1-pr-7', 'web', {pullRequestId: 7}),
-    ];
-    const due = selectDueServices({
+  it('leaves out the services a resource excludes', () => {
+    const resources = enableAll(containers);
+    resources.p1.excludedServices = ['worker'];
+    resources.p2.excludedServices = ['app'];
+    const due = selectDueResources({
       containers,
       repoDigests: digestsFor(containers),
-      services: enableAll(containers),
+      resources,
       records: {},
       now: NOW,
     });
-    expect(due.map(container => container.key)).toEqual(['p1/web']);
+    expect(due.find(resource => resource.key === 'p1').services).toHaveLength(
+      1,
+    );
+    expect(due.map(resource => resource.key)).not.toContain('p2');
+  });
+
+  it('leaves out pull request previews', () => {
+    const previews = [
+      makeContainer('p1', 'web', {pullRequestId: 0}),
+      makeContainer('p1-pr-7', 'web', {pullRequestId: 7}),
+    ];
+    const due = selectDueResources({
+      containers: previews,
+      repoDigests: digestsFor(previews),
+      resources: enableAll(previews),
+      records: {},
+      now: NOW,
+    });
+    expect(due.map(resource => resource.key)).toEqual(['p1']);
   });
 });
 
-describe('collectServices', () => {
+describe('collectResources', () => {
   it('keeps one entry per service with every replica image', () => {
-    const services = collectServices([
+    const resources = collectResources([
       makeContainer('p1', 'web', {imageId: 'sha256:a'}),
       makeContainer('p1', 'web', {imageId: 'sha256:b', replica: 2}),
       makeContainer('p1', 'web', {imageId: 'sha256:a', replica: 3}),
+      makeContainer('p1', 'db'),
       makeContainer('p2', 'app', {pullRequestId: 3}),
     ]);
-    expect(services).toHaveLength(1);
-    expect(services[0]).toMatchObject({
-      key: 'p1/web',
+    expect(resources).toHaveLength(1);
+    expect(resources[0].key).toBe('p1');
+    expect(resources[0].services).toHaveLength(2);
+    expect(resources[0].services[0]).toMatchObject({
+      service: 'web',
       imageIds: ['sha256:a', 'sha256:b'],
     });
   });
@@ -193,20 +220,8 @@ describe('isPreviewContainer', () => {
   });
 });
 
-describe('groupByResource', () => {
-  it('groups services by their Coolify resource', () => {
-    const groups = groupByResource([
-      makeContainer('p1', 'a'),
-      makeContainer('p1', 'b'),
-      makeContainer('p2', 'c'),
-    ]);
-    expect(Object.keys(groups)).toEqual(['p1', 'p2']);
-    expect(groups.p1).toHaveLength(2);
-  });
-});
-
 describe('createUpdateChecker', () => {
-  it('records up-to-date and outdated services and deploys once per resource', async () => {
+  it('pulls each image once, records each resource and deploys the outdated ones', async () => {
     const containers = [
       makeContainer('p1', 'web', {image: 'shared:1'}),
       makeContainer('p1', 'worker', {image: 'worker:1'}),
@@ -218,34 +233,37 @@ describe('createUpdateChecker', () => {
       latestIds: {'shared:1': 'sha256:new', 'worker:1': 'sha256:newer'},
     });
     const count = await harness.checker.runScheduled();
-    expect(count).toBe(4);
+    expect(count).toBe(3);
     expect(harness.pulls.sort()).toEqual([
       'postgres:17',
       'shared:1',
       'worker:1',
     ]);
     expect(harness.deploys.sort()).toEqual(['p1', 'p2']);
-    expect(harness.written['p3/db']).toMatchObject({
+    expect(harness.written.p3).toMatchObject({
       result: CheckResult.UP_TO_DATE,
       checkedAt: new Date(NOW).toISOString(),
     });
-    expect(harness.written['p1/web']).toMatchObject({
+    expect(harness.written.p1).toMatchObject({
       result: CheckResult.DEPLOY_QUEUED,
       message: 'p1 queued',
     });
     expect(harness.tokenErrors).toEqual([null]);
-    expect(harness.checker.isChecking('p1/web')).toBe(false);
+    expect(harness.checker.isChecking('p1')).toBe(false);
   });
 
-  it('never pulls a locked or disabled service', async () => {
+  it('never pulls a locked, excluded or disabled service', async () => {
     const containers = [
       makeContainer('p1', 'built'),
+      makeContainer('p1', 'db', {image: 'postgres:17'}),
       makeContainer('p2', 'off'),
     ];
     const harness = createHarness({
       containers,
       lockedKeys: ['p1/built'],
-      services: {'p1/built': {isEnabled: true, interval: '1d'}},
+      resources: {
+        p1: {isEnabled: true, interval: '1d', excludedServices: ['db']},
+      },
     });
     expect(await harness.checker.runScheduled()).toBe(0);
     expect(harness.pulls).toEqual([]);
@@ -253,9 +271,8 @@ describe('createUpdateChecker', () => {
   });
 
   it('skips the run and records the error when the token is rejected', async () => {
-    const containers = [makeContainer('p1', 'web')];
     const harness = createHarness({
-      containers,
+      containers: [makeContainer('p1', 'web')],
       tokenCheck: {isValid: false, status: 401},
     });
     await harness.checker.runScheduled();
@@ -277,26 +294,40 @@ describe('createUpdateChecker', () => {
     );
   });
 
-  it('records pull and deploy failures per service', async () => {
+  it('records pull and deploy failures per resource', async () => {
     const containers = [
       makeContainer('p1', 'web', {image: 'web:1'}),
+      makeContainer('p1', 'cache', {image: 'redis:7'}),
       makeContainer('p2', 'app', {image: 'app:1'}),
     ];
     const harness = createHarness({
       containers,
-      failPulls: ['web:1'],
+      failPulls: ['web:1', 'redis:7'],
       failDeploys: ['p2'],
       latestIds: {'app:1': 'sha256:new'},
     });
     await harness.checker.runScheduled();
-    expect(harness.written['p1/web']).toMatchObject({
+    expect(harness.written.p1).toMatchObject({
       result: CheckResult.ERROR,
-      message: 'pull failed: web:1',
+      message: 'web:1: pull failed: web:1\nredis:7: pull failed: redis:7',
     });
-    expect(harness.written['p2/app'].result).toBe(CheckResult.ERROR);
-    expect(harness.written['p2/app'].message).toMatch(
-      /deploy failed: HTTP 500/,
-    );
+    expect(harness.written.p2.result).toBe(CheckResult.ERROR);
+    expect(harness.written.p2.message).toMatch(/deploy failed: HTTP 500/);
+  });
+
+  it('deploys a resource with a newer image even when another pull fails', async () => {
+    const containers = [
+      makeContainer('p1', 'web', {image: 'web:1'}),
+      makeContainer('p1', 'cache', {image: 'redis:7'}),
+    ];
+    const harness = createHarness({
+      containers,
+      failPulls: ['redis:7'],
+      latestIds: {'web:1': 'sha256:new'},
+    });
+    await harness.checker.runScheduled();
+    expect(harness.deploys).toEqual(['p1']);
+    expect(harness.written.p1.result).toBe(CheckResult.DEPLOY_QUEUED);
   });
 
   it('keeps pulls and deploys within their limits', async () => {
@@ -315,32 +346,28 @@ describe('createUpdateChecker', () => {
     expect(harness.active.maxDeploys).toBeGreaterThan(1);
   });
 
-  it('checks one service now and marks it while it runs', async () => {
+  it('checks one resource now and marks it while it runs', async () => {
     const containers = [makeContainer('p1', 'web')];
-    const harness = createHarness({
-      containers,
-      services: {},
-      waitMs: 5,
-    });
-    const first = harness.checker.checkNow('p1/web');
+    const harness = createHarness({containers, resources: {}, waitMs: 5});
+    const first = harness.checker.checkNow('p1');
     expect(first.isStarted).toBe(true);
-    expect(harness.checker.isChecking('p1/web')).toBe(true);
-    expect(harness.checker.checkNow('p1/web').isStarted).toBe(false);
+    expect(harness.checker.isChecking('p1')).toBe(true);
+    expect(harness.checker.checkNow('p1').isStarted).toBe(false);
     await first.done;
-    expect(harness.checker.isChecking('p1/web')).toBe(false);
-    expect(harness.written['p1/web'].result).toBe(CheckResult.UP_TO_DATE);
+    expect(harness.checker.isChecking('p1')).toBe(false);
+    expect(harness.written.p1.result).toBe(CheckResult.UP_TO_DATE);
   });
 
-  it('records an error when the service to check is gone', async () => {
+  it('records an error when the resource to check is gone', async () => {
     const harness = createHarness({containers: []});
-    await harness.checker.checkNow('p1/web').done;
-    expect(harness.written['p1/web']).toMatchObject({
+    await harness.checker.checkNow('p1').done;
+    expect(harness.written.p1).toMatchObject({
       result: CheckResult.ERROR,
-      message: 'The container is not running.',
+      message: 'The resource is not running.',
     });
   });
 
-  it('marks a service outdated when one replica runs an older image', async () => {
+  it('marks a resource outdated when one replica runs an older image', async () => {
     const containers = [
       makeContainer('p1', 'web', {image: 'web:1', imageId: 'sha256:new'}),
       makeContainer('p1', 'web', {
@@ -361,21 +388,21 @@ describe('createUpdateChecker', () => {
     });
     expect(await harness.checker.runScheduled()).toBe(2);
     expect(harness.deploys).toEqual(['p1']);
-    expect(harness.written['p1/web'].result).toBe(CheckResult.DEPLOY_QUEUED);
-    expect(harness.written['p2/app'].result).toBe(CheckResult.UP_TO_DATE);
+    expect(harness.written.p1.result).toBe(CheckResult.DEPLOY_QUEUED);
+    expect(harness.written.p2.result).toBe(CheckResult.UP_TO_DATE);
   });
 
   it('never checks a pull request preview now', async () => {
     const containers = [makeContainer('p1-pr-4', 'web', {pullRequestId: 4})];
     const harness = createHarness({containers});
-    await harness.checker.checkNow('p1-pr-4/web').done;
+    await harness.checker.checkNow('p1-pr-4').done;
     expect(harness.pulls).toEqual([]);
-    expect(harness.written['p1-pr-4/web'].message).toBe(
-      'The container is not running.',
+    expect(harness.written['p1-pr-4'].message).toBe(
+      'The resource is not running.',
     );
   });
 
-  it('keeps a service marked until its record is written', async () => {
+  it('keeps a resource marked until its record is written', async () => {
     const containers = [
       makeContainer('p1', 'web', {image: 'web:1'}),
       makeContainer('p2', 'app', {image: 'app:1'}),
@@ -389,17 +416,17 @@ describe('createUpdateChecker', () => {
     });
     await harness.checker.runScheduled();
     expect(harness.checkingWhileWritten).toEqual({
-      'p1/web': true,
-      'p2/app': true,
-      'p3/db': true,
+      p1: true,
+      p2: true,
+      p3: true,
     });
-    expect(harness.checker.isChecking('p1/web')).toBe(false);
+    expect(harness.checker.isChecking('p1')).toBe(false);
   });
 
-  it('does not check a service again while its check-now record is written', async () => {
+  it('does not check a resource again while its check-now record is written', async () => {
     const containers = [makeContainer('p1', 'web')];
     const harness = createHarness({containers, recordWaitMs: 30});
-    const {done} = harness.checker.checkNow('p1/web');
+    const {done} = harness.checker.checkNow('p1');
     await delay(10);
     expect(harness.pulls).toHaveLength(1);
     expect(await harness.checker.runScheduled()).toBe(0);
@@ -407,11 +434,20 @@ describe('createUpdateChecker', () => {
     expect(harness.pulls).toHaveLength(1);
   });
 
-  it('refuses to check a locked service now', async () => {
-    const containers = [makeContainer('p1', 'built')];
-    const harness = createHarness({containers, lockedKeys: ['p1/built']});
-    await harness.checker.checkNow('p1/built').done;
+  it('refuses to check a resource now when nothing in it can be pulled', async () => {
+    const containers = [
+      makeContainer('p1', 'built'),
+      makeContainer('p1', 'db', {image: 'postgres:17'}),
+    ];
+    const harness = createHarness({
+      containers,
+      lockedKeys: ['p1/built'],
+      resources: {
+        p1: {isEnabled: true, interval: '1d', excludedServices: ['db']},
+      },
+    });
+    await harness.checker.checkNow('p1').done;
     expect(harness.pulls).toEqual([]);
-    expect(harness.written['p1/built'].result).toBe(CheckResult.ERROR);
+    expect(harness.written.p1.result).toBe(CheckResult.ERROR);
   });
 });

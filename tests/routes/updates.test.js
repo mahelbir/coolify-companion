@@ -73,7 +73,7 @@ describe('GET /updates', () => {
 
   it('renders nothing for a row that is not running', async () => {
     const response = await app.inject({
-      url: '/updates/services/row?key=missing%2Fservice',
+      url: '/updates/resources/row?key=missing',
     });
     expect(response.statusCode).toBe(200);
     expect(response.body.trim()).toBe('');
@@ -96,6 +96,18 @@ describe('list view', () => {
         resourceName: 'Shop "quoted"',
       },
       {
+        id: 'c3',
+        key: 'p1/db',
+        project: 'p1',
+        service: 'db',
+        name: 'db-p1',
+        image: 'postgres:17',
+        imageId: 'sha256:pg',
+        projectName: 'Main',
+        environmentName: 'production',
+        resourceName: 'Shop "quoted"',
+      },
+      {
         id: 'c2',
         key: 'p2/companion',
         project: 'p2',
@@ -110,17 +122,22 @@ describe('list view', () => {
     ];
     const rows = buildUpdateRows({
       containers,
-      repoDigests: new Map([['sha256:web', ['web@sha256:1']]]),
-      services: {'p1/web': {isEnabled: true, interval: '6h'}},
+      repoDigests: new Map([
+        ['sha256:web', ['web@sha256:1']],
+        ['sha256:pg', ['postgres@sha256:1']],
+      ]),
+      resources: {
+        p1: {isEnabled: true, interval: '6h', excludedServices: ['db']},
+      },
       records: {
-        'p1/web': {
+        p1: {
           checkedAt: new Date().toISOString(),
           result: 'error',
           message: 'pull denied',
         },
       },
       links: new Map([['p1', 'https://coolify.example.com/x']]),
-      isChecking: key => key === 'p1/web',
+      isChecking: key => key === 'p1',
     });
     const list = buildResourceList(
       rows,
@@ -137,8 +154,11 @@ describe('list view', () => {
     return env.render('pages/updates/list.njk', {list, listUrl: '/updates'});
   }
 
-  it('renders rows, groups and locked services', async () => {
+  it('renders rows, groups, image choices and locked resources', async () => {
     const html = await renderList();
+    expect(html).toContain('name="images" value="ghcr.io/org/web:1" checked');
+    expect(html).toContain('name="images" value="postgres:17" aria-label');
+    expect(html).toContain('web, db');
     expect(html).toContain('Main');
     expect(html).toContain('1/2 enabled');
     expect(html).toContain('Enable all');
@@ -147,14 +167,14 @@ describe('list view', () => {
     expect(html).toContain('Built locally');
     expect(html).toContain('hx-trigger="every 2s"');
     expect(html).toContain('Checking…');
-    expect(html).toContain('hx-vals="{&quot;key&quot;:&quot;p1/web&quot;}"');
+    expect(html).toContain('hx-vals="{&quot;key&quot;:&quot;p1&quot;}"');
   });
 });
 
 describe('POST /updates', () => {
   it('rejects an invalid interval with an error toast', async () => {
-    const response = await post('/updates/services/interval', {
-      key: 'p/s',
+    const response = await post('/updates/resources/interval', {
+      key: 'p',
       interval: 'soon',
     });
     expect(response.statusCode).toBe(204);
@@ -164,18 +184,18 @@ describe('POST /updates', () => {
     });
   });
 
-  it('refuses to enable a service that is not running', async () => {
-    const response = await post('/updates/services/enabled', {
-      key: 'missing/service',
+  it('refuses to enable a resource that is not running', async () => {
+    const response = await post('/updates/resources/enabled', {
+      key: 'missing',
       isEnabled: 'true',
     });
     expect(response.statusCode).toBe(204);
     expect(readToast(response).type).toBe('error');
   });
 
-  it('refuses to check a service that is not running', async () => {
-    const response = await post('/updates/services/check', {
-      key: 'missing/service',
+  it('refuses to check a resource that is not running', async () => {
+    const response = await post('/updates/resources/check', {
+      key: 'missing',
     });
     expect(response.statusCode).toBe(204);
     expect(readToast(response).message).toMatch(/not running/);
@@ -189,13 +209,13 @@ describe('POST /updates', () => {
     });
     expect(response.statusCode).toBe(200);
     expect(readToast(response).message).toBe(
-      'Enabled update checks for 0 services.',
+      'Enabled update checks for 0 resources.',
     );
     expect(response.body).toContain('id="resource-list"');
   });
 
   it('validates the body', async () => {
-    const response = await post('/updates/services/check', {});
+    const response = await post('/updates/resources/check', {});
     expect(response.statusCode).toBe(400);
   });
 });

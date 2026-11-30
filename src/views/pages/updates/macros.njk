@@ -1,11 +1,11 @@
 {% from "components/ui.njk" import icon, statusBadge, checkbox %}
 
-{% set gridClass = 'grid-cols-[minmax(12rem,1.5fr)_minmax(10rem,1.3fr)_4.5rem_6.5rem_minmax(11rem,1fr)_7rem]' %}
+{% set gridClass = 'grid-cols-[minmax(11rem,1.2fr)_minmax(13rem,1.6fr)_4.5rem_6.5rem_minmax(11rem,1fr)_7rem]' %}
 
 {% macro tableHeader() %}
-<div class="data-table-header min-w-[880px] {{ gridClass }}">
+<div class="data-table-header min-w-[920px] {{ gridClass }}">
   <span>Resource</span>
-  <span>Image</span>
+  <span>Images</span>
   <span>Enabled</span>
   <span>Interval</span>
   <span>Status</span>
@@ -13,9 +13,34 @@
 </div>
 {% endmacro %}
 
+{% macro imageLabel(image) %}
+<div class="min-w-0">
+  <div class="truncate font-mono text-[11px] text-neutral-600 dark:text-fg-dim" title="{{ image.image }}">{{ image.image }}</div>
+  <div class="truncate text-[11px] text-neutral-500 dark:text-fg-faint">{{ image.services | join(', ') }}{% if image.isLocked %} · built locally{% endif %}</div>
+</div>
+{% endmacro %}
+
+{% macro imageList(row) %}
+{% if row.hasImageChoice %}
+<form class="flex min-w-0 flex-col gap-1.5" hx-post="/updates/resources/images" hx-trigger="change" hx-target="#{{ row.id }}" hx-swap="outerHTML">
+  <input type="hidden" name="key" value="{{ row.key }}">
+  {% for image in row.images %}
+  <div class="flex min-w-0 items-start gap-2" title="{{ 'Built locally: the image cannot be pulled' if image.isLocked else '' }}">
+    {{ checkbox(row.id + '-image-' + loop.index, 'images', image.isIncluded and not image.isLocked, '', image.isLocked, {'aria-label': 'Check ' + image.image}, image.image) }}
+    {{ imageLabel(image) }}
+  </div>
+  {% endfor %}
+</form>
+{% else %}
+<div class="flex min-w-0 flex-col gap-1.5">
+  {% for image in row.images %}{{ imageLabel(image) }}{% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
+
 {% macro updateRow(row) %}
-<div id="{{ row.id }}" class="data-table-row min-w-[880px] border-b border-neutral-200 last:border-b-0 dark:border-white/[0.08] {{ gridClass }}"
-  {% if row.isChecking %}hx-get="/updates/services/row?key={{ row.key | urlencode }}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+<div id="{{ row.id }}" class="data-table-row min-w-[920px] border-b border-neutral-200 last:border-b-0 dark:border-white/[0.08] {{ gridClass }}"
+  {% if row.isChecking %}hx-get="/updates/resources/row?key={{ row.key | urlencode }}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
   <div class="min-w-0">
     {% if row.link %}
     <a href="{{ row.link }}" target="_blank" rel="noopener noreferrer" class="inline-flex max-w-full items-center gap-1 text-[12px] font-medium text-neutral-950 hover:underline dark:text-fg" title="Open in Coolify">
@@ -25,13 +50,13 @@
     {% else %}
     <div class="truncate text-[12px] font-medium text-neutral-950 dark:text-fg">{{ row.resourceName }}</div>
     {% endif %}
-    {% if row.serviceLabel %}<div class="truncate text-[11px] text-neutral-500 dark:text-fg-dim">{{ row.serviceLabel }}</div>{% endif %}
+    {% if row.serviceLabel %}<div class="truncate text-[11px] text-neutral-500 dark:text-fg-dim" title="{{ row.name }}">{{ row.serviceLabel }}</div>{% endif %}
   </div>
-  <div class="min-w-0 truncate font-mono text-[11px] text-neutral-600 dark:text-fg-dim" title="{{ row.image }}">{{ row.image }}</div>
+  {{ imageList(row) }}
   <div title="{{ 'Built locally: the image cannot be pulled' if row.isLocked else '' }}">
     {{ checkbox(row.id + '-enabled', 'isEnabled', row.isEnabled, '', row.isLocked, {
-      'aria-label': 'Check ' + ([row.resourceName, row.serviceLabel] | select | join(' ')) + ' for updates',
-      'hx-post': '/updates/services/enabled',
+      'aria-label': 'Check ' + row.resourceName + ' for updates',
+      'hx-post': '/updates/resources/enabled',
       'hx-vals': {key: row.key} | dump,
       'hx-target': '#resource-list',
       'hx-swap': 'outerHTML'
@@ -40,7 +65,7 @@
   <div>
     <input id="{{ row.id }}-interval" type="text" name="interval" value="{{ row.interval }}" aria-label="Check interval for {{ row.resourceName }}"
       autocomplete="off" spellcheck="false" class="input h-8! w-full font-mono text-[12px]!"{% if row.isLocked %} disabled{% endif %}
-      hx-post="/updates/services/interval" hx-trigger="change" hx-vals="{{ {key: row.key} | dump }}" hx-swap="none">
+      hx-post="/updates/resources/interval" hx-trigger="change" hx-vals="{{ {key: row.key} | dump }}" hx-swap="none">
   </div>
   <div class="min-w-0">
     {{ statusBadge(row.status.type, row.status.label, row.status.message) }}
@@ -52,7 +77,7 @@
   </div>
   <div class="flex justify-end">
     <button type="button" class="button"{% if row.isLocked or row.isChecking %} disabled{% endif %}
-      hx-post="/updates/services/check" hx-vals="{{ {key: row.key} | dump }}" hx-target="#{{ row.id }}" hx-swap="outerHTML">
+      hx-post="/updates/resources/check" hx-vals="{{ {key: row.key} | dump }}" hx-target="#{{ row.id }}" hx-swap="outerHTML">
       {{ icon('refresh', 'size-3.5') }} Check now
     </button>
   </div>

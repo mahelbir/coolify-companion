@@ -2,7 +2,7 @@ import {PassThrough} from 'node:stream';
 import {text} from 'node:stream/consumers';
 import {finished} from 'node:stream/promises';
 import Docker from 'dockerode';
-import {delay, orderBy, withTimeout} from 'es-toolkit';
+import {delay, groupBy, orderBy, withTimeout} from 'es-toolkit';
 import {StatusCodes} from 'http-status-codes';
 
 const DEFAULT_EXEC_TIMEOUT_MS = 60000;
@@ -61,6 +61,24 @@ export async function listCoolifyContainers({isAll = false} = {}) {
       .filter(({project, service}) => project !== '' && service !== ''),
     ['projectName', 'environmentName', 'resourceName', 'service'],
     ['asc', 'asc', 'asc', 'asc'],
+  );
+}
+
+export function groupResources(containers) {
+  return Object.entries(groupBy(containers, ({project}) => project)).map(
+    ([project, group]) => {
+      const named =
+        group.find(container => container.labels?.[Label.RESOURCE_NAME]) ??
+        group[0];
+      return {
+        key: project,
+        project,
+        projectName: named.projectName,
+        environmentName: named.environmentName,
+        resourceName: named.resourceName,
+        containers: group,
+      };
+    },
   );
 }
 

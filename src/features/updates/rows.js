@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
-import {collectServices, isLockedContainer} from './checker.js';
-import {DEFAULT_INTERVAL} from './settings-schema.js';
+import {groupBy} from 'es-toolkit';
+import {collectResources, isLockedContainer} from './checker.js';
+import {getResourceSettings} from './settings-schema.js';
 import {CheckResult} from './state-schema.js';
 
 const ROW_ID_LENGTH = 16;
@@ -52,35 +53,58 @@ export function describeStatus({record, isLocked, isChecking}) {
   return {...status, message: record.message, at: record.checkedAt};
 }
 
+export function toImageGroups(services, {excludedServices, repoDigests}) {
+  const excluded = new Set(excludedServices);
+  return Object.entries(groupBy(services, service => service.image)).map(
+    ([image, group]) => ({
+      image,
+      services: group.map(service => service.service),
+      isLocked: group.every(service => isLockedContainer(service, repoDigests)),
+      isIncluded: group.some(service => !excluded.has(service.service)),
+    }),
+  );
+}
+
 export function buildUpdateRows({
   containers,
   repoDigests,
-  services,
+  resources,
   records,
   links,
   isChecking,
 }) {
-  return collectServices(containers).map(container => {
-    const setting = services[container.key];
-    const record = records[container.key];
-    const isLocked = isLockedContainer(container, repoDigests);
-    const isRowChecking = isChecking(container.key);
+  return collectResources(containers).map(resource => {
+    const setting = getResourceSettings(resources, resource.key);
+    const record = records[resource.key];
+    const images = toImageGroups(resource.services, {
+      excludedServices: setting.excludedServices,
+      repoDigests,
+    });
+    const isLocked = images.every(image => image.isLocked);
+    const isRowChecking = isChecking(resource.key);
+    const services = resource.services.map(service => service.service);
     return {
-      id: toRowId(container.key),
-      key: container.key,
-      project: container.project,
-      service: container.service,
-      name: container.name,
-      projectName: container.projectName,
-      environmentName: container.environmentName,
-      resourceName: container.resourceName,
+      id: toRowId(resource.key),
+      key: resource.key,
+      project: resource.project,
+      projectName: resource.projectName,
+      environmentName: resource.environmentName,
+      resourceName: resource.resourceName,
+      service: services.join(', '),
       serviceLabel:
-        container.service !== container.resourceName ? container.service : '',
-      image: container.image,
-      link: links.get(container.project) ?? null,
+        services.length === 1 && services[0] === resource.resourceName
+          ? ''
+          : services.join(', '),
+      name: resource.containers.map(container => container.name).join(', '),
+      image: images.map(image => image.image).join(' '),
+      images,
+      hasImageChoice:
+        images.filter(image => !image.isLocked).length > 1 ||
+        images.some(image => !image.isLocked && !image.isIncluded),
+      link: links.get(resource.project) ?? null,
       isLocked,
-      isEnabled: !isLocked && setting?.isEnabled === true,
-      interval: setting?.interval ?? DEFAULT_INTERVAL,
+      isEnabled: !isLocked && setting.isEnabled,
+      interval: setting.interval,
       isChecking: isRowChecking,
       result: isLocked ? null : (record?.result ?? null),
       status: describeStatus({record, isLocked, isChecking: isRowChecking}),

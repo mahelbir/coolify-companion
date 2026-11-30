@@ -7,44 +7,52 @@ import {
 } from '../../src/features/updates/rows.js';
 import {CheckResult} from '../../src/features/updates/state-schema.js';
 
-function makeContainer(project, service, resourceName = service) {
+function makeContainer(
+  project,
+  service,
+  {resourceName = service, image = `${service}:latest`, replica = 1} = {},
+) {
   return {
-    id: `${project}-${service}`,
+    id: `${project}-${service}-${replica}`,
     key: `${project}/${service}`,
     project,
     service,
-    name: `${service}-1`,
-    image: `${service}:latest`,
+    name: `${service}-${replica}`,
+    image,
     imageId: `sha256:${service}`,
     projectName: 'Main',
     environmentName: 'production',
     resourceName,
+    labels: {'coolify.resourceName': resourceName},
   };
 }
 
 const containers = [
-  makeContainer('p1', 'web', 'shop'),
-  makeContainer('p1', 'web', 'shop'),
+  makeContainer('p1', 'web', {resourceName: 'shop'}),
+  makeContainer('p1', 'web', {resourceName: 'shop', replica: 2}),
+  makeContainer('p1', 'migrate', {resourceName: 'shop', image: 'web:latest'}),
+  makeContainer('p1', 'db', {resourceName: 'shop', image: 'postgres:17'}),
   makeContainer('p2', 'built'),
   makeContainer('p3', 'db'),
 ];
 
 const repoDigests = new Map([
   ['sha256:web', ['web@sha256:1']],
+  ['sha256:migrate', ['web@sha256:1']],
+  ['sha256:db', ['postgres@sha256:1']],
   ['sha256:built', []],
-  ['sha256:db', ['db@sha256:1']],
 ]);
 
 function build(overrides = {}) {
   return buildUpdateRows({
     containers,
     repoDigests,
-    services: {
-      'p1/web': {isEnabled: true, interval: '6h'},
-      'p2/built': {isEnabled: true, interval: '1d'},
+    resources: {
+      p1: {isEnabled: true, interval: '6h', excludedServices: ['db']},
+      p2: {isEnabled: true, interval: '1d'},
     },
     records: {
-      'p1/web': {
+      p1: {
         checkedAt: '2026-01-01T00:00:00.000Z',
         result: CheckResult.OUTDATED,
         message: 'Newer image found.',
@@ -57,13 +65,13 @@ function build(overrides = {}) {
 }
 
 describe('buildUpdateRows', () => {
-  it('builds one row per service with its settings and status', () => {
+  it('builds one row per resource with its settings and status', () => {
     const rows = build();
     expect(rows).toHaveLength(3);
     expect(rows[0]).toMatchObject({
-      key: 'p1/web',
+      key: 'p1',
       resourceName: 'shop',
-      serviceLabel: 'web',
+      serviceLabel: 'web, migrate, db',
       isEnabled: true,
       interval: '6h',
       isLocked: false,
@@ -73,16 +81,36 @@ describe('buildUpdateRows', () => {
     });
   });
 
+  it('groups services that share an image and marks the excluded ones', () => {
+    const [shop] = build();
+    expect(shop.images).toEqual([
+      {
+        image: 'web:latest',
+        services: ['web', 'migrate'],
+        isLocked: false,
+        isIncluded: true,
+      },
+      {
+        image: 'postgres:17',
+        services: ['db'],
+        isLocked: false,
+        isIncluded: false,
+      },
+    ]);
+    expect(shop.hasImageChoice).toBe(true);
+    expect(build()[2].hasImageChoice).toBe(false);
+  });
+
   it('leaves out pull request previews', () => {
     const preview = {
-      ...makeContainer('p1-pr-5', 'web', 'shop'),
+      ...makeContainer('p1-pr-5', 'web', {resourceName: 'shop'}),
       labels: {'coolify.pullRequestId': '5'},
     };
     const rows = build({containers: [...containers, preview]});
-    expect(rows.map(row => row.key)).toEqual(['p1/web', 'p2/built', 'p3/db']);
+    expect(rows.map(row => row.key)).toEqual(['p1', 'p2', 'p3']);
   });
 
-  it('locks a locally built image and never shows it enabled', () => {
+  it('locks a resource whose images are all built locally', () => {
     const built = build()[1];
     expect(built).toMatchObject({
       isLocked: true,
@@ -102,7 +130,7 @@ describe('buildUpdateRows', () => {
   });
 
   it('shows a running check', () => {
-    const rows = build({isChecking: key => key === 'p3/db'});
+    const rows = build({isChecking: key => key === 'p3'});
     expect(rows[2].status).toMatchObject({type: 'running', label: 'Checking…'});
   });
 

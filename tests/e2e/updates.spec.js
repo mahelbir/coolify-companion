@@ -1,7 +1,11 @@
 import {expect, test} from '@playwright/test';
 import {readDeployments, RESOURCES} from './stack.js';
 
-const TOTAL = RESOURCES.length;
+function countResources(resources) {
+  return new Set(resources.map(resource => resource.uuid)).size;
+}
+
+const TOTAL = countResources(RESOURCES);
 const CHECK_TIMEOUT_MS = 45000;
 
 function getToggle(page, label) {
@@ -40,9 +44,9 @@ test('filters while typing and keeps the search box focused', async ({
   await page.goto('/updates');
   const search = page.locator('#resource-search');
   await search.pressSequentially('metrics');
-  const metricsCount = RESOURCES.filter(resource =>
-    resource.name.startsWith('metrics'),
-  ).length;
+  const metricsCount = countResources(
+    RESOURCES.filter(resource => resource.name.startsWith('metrics')),
+  );
   await expect(getFilter(page, `All ${metricsCount}`)).toBeVisible();
   await expect(page).toHaveURL(/[?&]q=metrics(&|$)/);
   await expect(search).toBeFocused();
@@ -74,12 +78,12 @@ test('changes the page size from its menu', async ({page}) => {
   );
 });
 
-test('turns a service on, sets its interval and turns it off', async ({
+test('turns a resource on, sets its interval and turns it off', async ({
   page,
 }) => {
   await page.goto('/updates?q=metrics-01');
-  await getToggle(page, 'metrics-01 app').click();
-  await expect(getToggle(page, 'metrics-01 app')).toBeChecked();
+  await getToggle(page, 'metrics-01').click();
+  await expect(getToggle(page, 'metrics-01')).toBeChecked();
   await expect(getFilter(page, 'Enabled 1')).toBeVisible();
 
   const interval = page.getByRole('textbox', {
@@ -89,15 +93,15 @@ test('turns a service on, sets its interval and turns it off', async ({
   await interval.blur();
   await expect(page.getByText('Checks every 2h.')).toBeVisible();
 
-  await getToggle(page, 'metrics-01 app').click();
-  await expect(getToggle(page, 'metrics-01 app')).not.toBeChecked();
+  await getToggle(page, 'metrics-01').click();
+  await expect(getToggle(page, 'metrics-01')).not.toBeChecked();
   await expect(getFilter(page, 'Enabled 0')).toBeVisible();
 });
 
 test('redeploys a resource when its tag has a newer image', async ({page}) => {
   const resource = RESOURCES.find(item => item.name === 'storefront');
   await page.goto('/updates?q=storefront');
-  const row = getRow(page, 'storefront web');
+  const row = getRow(page, 'storefront');
   await row.getByRole('button', {name: 'Check now'}).click();
   await expect(row).toContainText('Deploy queued', {timeout: CHECK_TIMEOUT_MS});
   expect(await readDeployments()).toContain(resource.uuid);
@@ -105,15 +109,13 @@ test('redeploys a resource when its tag has a newer image', async ({page}) => {
 
 test('keeps a resource whose tag has not moved', async ({page}) => {
   await page.goto('/updates?q=shop-db');
-  const row = getRow(page, 'shop-db postgres');
+  const row = getRow(page, 'shop-db');
   await row.getByRole('button', {name: 'Check now'}).click();
   await expect(row).toContainText('Up to date', {timeout: CHECK_TIMEOUT_MS});
 });
 
 test('locks a resource whose image was built on the server', async ({page}) => {
   await page.goto('/updates?q=blog-builder');
-  await expect(getToggle(page, 'blog-builder builder')).toBeDisabled();
-  await expect(getRow(page, 'blog-builder builder')).toContainText(
-    'Built locally',
-  );
+  await expect(getToggle(page, 'blog-builder')).toBeDisabled();
+  await expect(getRow(page, 'blog-builder')).toContainText('Built locally');
 });

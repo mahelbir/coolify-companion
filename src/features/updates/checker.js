@@ -1,30 +1,33 @@
-import {groupBy, Semaphore, uniq} from 'es-toolkit';
+import {groupBy, Semaphore, uniq, uniqBy} from 'es-toolkit';
 import {describeTokenCheck} from '../../lib/coolify.js';
+import {groupResources} from '../../lib/docker.js';
 import {isBuiltByCoolify, isBuiltLocally} from './images.js';
 import {isDue} from './schedule.js';
 import {CheckResult} from './state-schema.js';
 
 export const PULL_LIMIT = 2;
 export const DEPLOY_LIMIT = 3;
-const NEWER_IMAGE_MESSAGE = 'Newer image found.';
 const DEPLOY_QUEUED_MESSAGE = 'Deploy queued.';
-const NOT_RUNNING_MESSAGE = 'The container is not running.';
-const BUILT_LOCALLY_MESSAGE =
-  'The image is built locally and cannot be pulled.';
+const NOT_RUNNING_MESSAGE = 'The resource is not running.';
+const NOTHING_TO_CHECK_MESSAGE =
+  'No image of this resource can be checked: each one is built locally or left out.';
 const PULL_REQUEST_ID_LABEL = 'coolify.pullRequestId';
 
 export function isPreviewContainer(container) {
   return Number(container.labels?.[PULL_REQUEST_ID_LABEL] || 0) !== 0;
 }
 
-export function collectServices(containers) {
-  const groups = groupBy(
+export function collectResources(containers) {
+  return groupResources(
     containers.filter(container => !isPreviewContainer(container)),
-    container => container.key,
-  );
-  return Object.values(groups).map(group => ({
-    ...group[0],
-    imageIds: uniq(group.map(container => container.imageId)),
+  ).map(resource => ({
+    ...resource,
+    services: Object.values(
+      groupBy(resource.containers, container => container.service),
+    ).map(group => ({
+      ...group[0],
+      imageIds: uniq(group.map(container => container.imageId)),
+    })),
   }));
 }
 
@@ -35,37 +38,50 @@ export function isLockedContainer(container, repoDigests) {
   );
 }
 
-export function selectDueServices({
+export function selectCheckedServices(resource, setting, repoDigests) {
+  const excluded = new Set(setting?.excludedServices ?? []);
+  return resource.services.filter(
+    service =>
+      !excluded.has(service.service) &&
+      !isLockedContainer(service, repoDigests),
+  );
+}
+
+export function selectDueResources({
   containers,
   repoDigests,
-  services,
+  resources,
   records,
   now,
   checkingKeys = new Set(),
 }) {
-  return collectServices(containers).filter(
-    container =>
-      services[container.key]?.isEnabled === true &&
-      !checkingKeys.has(container.key) &&
-      !isLockedContainer(container, repoDigests) &&
-      isDue({
-        record: records[container.key],
-        interval: services[container.key].interval,
-        now,
-      }),
-  );
-}
-
-export function groupByImage(candidates) {
-  return groupBy(candidates, candidate => candidate.reference);
-}
-
-export function groupByResource(candidates) {
-  return groupBy(candidates, candidate => candidate.project);
+  return collectResources(containers).flatMap(resource => {
+    const setting = resources[resource.key];
+    if (setting?.isEnabled !== true || checkingKeys.has(resource.key)) {
+      return [];
+    }
+    const services = selectCheckedServices(resource, setting, repoDigests);
+    const isResourceDue = isDue({
+      record: records[resource.key],
+      interval: setting.interval,
+      now,
+    });
+    return services.length > 0 && isResourceDue
+      ? [{...resource, services}]
+      : [];
+  });
 }
 
 function toDeployMessage(response) {
   return response?.deployments?.[0]?.message || DEPLOY_QUEUED_MESSAGE;
+}
+
+function describePullErrors(failures) {
+  return failures
+    .map(({reference, message}) =>
+      failures.length > 1 ? `${reference}: ${message}` : message,
+    )
+    .join('\n');
 }
 
 async function runPool(items, size, work) {
@@ -88,7 +104,7 @@ export function createUpdateChecker({
   pullImage,
   deploy,
   verifyToken,
-  readServices,
+  readResources,
   readRecords,
   writeRecord,
   writeTokenError,
@@ -107,14 +123,6 @@ export function createUpdateChecker({
       result,
       message,
     });
-  }
-
-  async function settle(key, at, result, message) {
-    try {
-      await record(key, at, result, message);
-    } finally {
-      checkingKeys.delete(key);
-    }
   }
 
   async function findTokenError() {
@@ -151,49 +159,65 @@ export function createUpdateChecker({
     }
   }
 
-  async function checkImage(reference, candidates, at, outdated) {
-    try {
-      const latestId = await pullImage(reference);
-      await Promise.all(
-        candidates.map(candidate => {
-          if (candidate.imageIds.some(imageId => imageId !== latestId)) {
-            outdated.push(candidate);
-            return record(
-              candidate.key,
-              at,
-              CheckResult.OUTDATED,
-              NEWER_IMAGE_MESSAGE,
-            );
-          }
-          return settle(candidate.key, at, CheckResult.UP_TO_DATE);
-        }),
-      );
-    } catch (error) {
-      await Promise.all(
-        candidates.map(candidate =>
-          settle(candidate.key, at, CheckResult.ERROR, error.message),
-        ),
-      );
-    }
-  }
-
-  async function deployResource(uuid, candidates, at) {
-    let result = CheckResult.DEPLOY_QUEUED;
-    let message;
-    try {
-      message = toDeployMessage(await deployOnce(uuid));
-    } catch (error) {
-      result = CheckResult.ERROR;
-      message = `Newer image found, but the deploy failed: ${error.message}`;
-    }
-    await Promise.all(
-      candidates.map(candidate => settle(candidate.key, at, result, message)),
+  async function pullLatest(candidates) {
+    const outcomes = new Map();
+    await runPool(
+      Object.entries(groupBy(candidates, candidate => candidate.reference)),
+      pullLimit,
+      async ([reference]) => {
+        try {
+          outcomes.set(reference, {latestId: await pullImage(reference)});
+        } catch (error) {
+          outcomes.set(reference, {error: error.message});
+        }
+      },
     );
+    return outcomes;
   }
 
-  async function checkServices(containers, at) {
-    for (const container of containers) {
-      checkingKeys.add(container.key);
+  async function settleResource(resource, candidates, outcomes, at) {
+    const failures = [];
+    let isOutdated = false;
+    for (const candidate of candidates) {
+      const outcome = outcomes.get(candidate.reference);
+      if (outcome.error !== undefined) {
+        failures.push({reference: candidate.reference, message: outcome.error});
+      } else if (candidate.imageIds.some(id => id !== outcome.latestId)) {
+        isOutdated = true;
+      }
+    }
+    if (isOutdated) {
+      try {
+        const response = await deployOnce(resource.project);
+        return record(
+          resource.key,
+          at,
+          CheckResult.DEPLOY_QUEUED,
+          toDeployMessage(response),
+        );
+      } catch (error) {
+        return record(
+          resource.key,
+          at,
+          CheckResult.ERROR,
+          `Newer image found, but the deploy failed: ${error.message}`,
+        );
+      }
+    }
+    if (failures.length > 0) {
+      return record(
+        resource.key,
+        at,
+        CheckResult.ERROR,
+        describePullErrors(uniqBy(failures, ({reference}) => reference)),
+      );
+    }
+    return record(resource.key, at, CheckResult.UP_TO_DATE);
+  }
+
+  async function checkResources(resources, at) {
+    for (const resource of resources) {
+      checkingKeys.add(resource.key);
     }
     try {
       const tokenError = await findTokenError();
@@ -206,44 +230,49 @@ export function createUpdateChecker({
         return;
       }
       const candidates = await Promise.all(
-        containers.map(async container => ({
-          ...container,
-          reference: await resolveReference(container),
-        })),
+        resources.flatMap(resource =>
+          resource.services.map(async service => ({
+            ...service,
+            resourceKey: resource.key,
+            reference: await resolveReference(service),
+          })),
+        ),
       );
-      const outdated = [];
-      await runPool(
-        Object.entries(groupByImage(candidates)),
-        pullLimit,
-        ([reference, group]) => checkImage(reference, group, at, outdated),
-      );
+      const outcomes = await pullLatest(candidates);
+      const byResource = groupBy(candidates, ({resourceKey}) => resourceKey);
       await Promise.all(
-        Object.entries(groupByResource(outdated)).map(([uuid, group]) =>
-          deployResource(uuid, group, at),
+        resources.map(resource =>
+          settleResource(resource, byResource[resource.key], outcomes, at),
         ),
       );
     } finally {
-      for (const container of containers) {
-        checkingKeys.delete(container.key);
+      for (const resource of resources) {
+        checkingKeys.delete(resource.key);
       }
     }
   }
 
   async function checkOne(key, at) {
-    const [containers, repoDigests] = await Promise.all([
+    const [containers, repoDigests, resources] = await Promise.all([
       listContainers(),
       readRepoDigests(),
+      readResources(),
     ]);
-    const container = collectServices(containers).find(
+    const resource = collectResources(containers).find(
       item => item.key === key,
     );
-    if (!container) {
+    if (!resource) {
       return record(key, at, CheckResult.ERROR, NOT_RUNNING_MESSAGE);
     }
-    if (isLockedContainer(container, repoDigests)) {
-      return record(key, at, CheckResult.ERROR, BUILT_LOCALLY_MESSAGE);
+    const services = selectCheckedServices(
+      resource,
+      resources[key],
+      repoDigests,
+    );
+    if (services.length === 0) {
+      return record(key, at, CheckResult.ERROR, NOTHING_TO_CHECK_MESSAGE);
     }
-    return checkServices([container], at);
+    return checkResources([{...resource, services}], at);
   }
 
   return {
@@ -253,22 +282,22 @@ export function createUpdateChecker({
 
     async runScheduled() {
       const at = now();
-      const [containers, repoDigests, services, records] = await Promise.all([
+      const [containers, repoDigests, resources, records] = await Promise.all([
         listContainers(),
         readRepoDigests(),
-        readServices(),
+        readResources(),
         readRecords(),
       ]);
-      const due = selectDueServices({
+      const due = selectDueResources({
         containers,
         repoDigests,
-        services,
+        resources,
         records,
         now: at,
         checkingKeys,
       });
       if (due.length > 0) {
-        await checkServices(due, at);
+        await checkResources(due, at);
       }
       return due.length;
     },

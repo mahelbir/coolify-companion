@@ -13,7 +13,11 @@ import {
   buildResourceList,
   readResourceListQuery,
 } from '../../lib/resource-list.js';
-import {checkboxField, intervalField} from '../../lib/settings-fields.js';
+import {
+  checkboxField,
+  intervalField,
+  listField,
+} from '../../lib/settings-fields.js';
 import {patchSettings} from '../../lib/settings.js';
 
 const LIST_URL = '/updates';
@@ -21,16 +25,21 @@ const LIST_TARGET = 'resource-list';
 const PAGE_TEMPLATE = 'pages/updates/index.njk';
 const LIST_TEMPLATE = 'pages/updates/list.njk';
 const ROW_TEMPLATE = 'pages/updates/row.njk';
-const LOCKED_MESSAGE = 'This image is built locally and cannot be pulled.';
-const MISSING_MESSAGE = 'This service is not running anymore.';
+const MAX_IMAGES = 100;
+const LOCKED_MESSAGE =
+  'Every image of this resource is built locally and cannot be pulled.';
+const MISSING_MESSAGE = 'This resource is not running anymore.';
 
-const serviceKeyField = z.string().trim().min(1).max(512);
+const resourceKeyField = z.string().trim().min(1).max(512);
 
-const keyBodySchema = z.object({key: serviceKeyField});
-const keyQuerySchema = z.object({key: serviceKeyField});
+const keyBodySchema = z.object({key: resourceKeyField});
 const enabledBodySchema = z.object({
-  key: serviceKeyField,
+  key: resourceKeyField,
   isEnabled: checkboxField,
+});
+const imagesBodySchema = z.object({
+  key: resourceKeyField,
+  images: listField(z.array(z.string().max(512)).max(MAX_IMAGES)),
 });
 const groupBodySchema = z.object({
   projectName: z.string().max(512).default(''),
@@ -38,7 +47,7 @@ const groupBodySchema = z.object({
   isEnabled: checkboxField,
 });
 const intervalBodySchema = z.object({
-  key: serviceKeyField,
+  key: resourceKeyField,
   interval: z.string().max(64).default(''),
 });
 
@@ -87,8 +96,19 @@ function rejectRow(reply, row) {
 }
 
 function describeToggle(count, isEnabled) {
-  const noun = count === 1 ? 'service' : 'services';
+  const noun = count === 1 ? 'resource' : 'resources';
   return `${isEnabled ? 'Enabled' : 'Disabled'} update checks for ${count} ${noun}.`;
+}
+
+function toExcludedServices(row, includedImages) {
+  const included = new Set(includedImages);
+  return row.images
+    .filter(image => !image.isLocked && !included.has(image.image))
+    .flatMap(image => image.services);
+}
+
+function patchResource(key, patch) {
+  return patchSettings({updates: {resources: {[key]: patch}}});
 }
 
 export default async function updatesRoutes(fastify) {
@@ -101,14 +121,14 @@ export default async function updatesRoutes(fastify) {
   );
 
   fastify.get(
-    '/services/row',
-    {schema: {querystring: keyQuerySchema}},
+    '/resources/row',
+    {schema: {querystring: keyBodySchema}},
     async (request, reply) =>
       reply.page(ROW_TEMPLATE, {row: await findRow(request.query.key)}),
   );
 
   fastify.post(
-    '/services/enabled',
+    '/resources/enabled',
     {schema: {body: enabledBodySchema}},
     async (request, reply) => {
       const {key, isEnabled} = request.body;
@@ -116,8 +136,24 @@ export default async function updatesRoutes(fastify) {
       if (!row || row.isLocked) {
         return rejectRow(reply, row);
       }
-      await patchSettings({updates: {services: {[key]: {isEnabled}}}});
+      await patchResource(key, {isEnabled});
       return renderList(request, reply);
+    },
+  );
+
+  fastify.post(
+    '/resources/images',
+    {schema: {body: imagesBodySchema}},
+    async (request, reply) => {
+      const {key, images} = request.body;
+      const row = await findRow(key);
+      if (!row || row.isLocked) {
+        return rejectRow(reply, row);
+      }
+      await patchResource(key, {
+        excludedServices: toExcludedServices(row, images),
+      });
+      return reply.page(ROW_TEMPLATE, {row: await findRow(key)});
     },
   );
 
@@ -145,7 +181,7 @@ export default async function updatesRoutes(fastify) {
       if (keys.length > 0) {
         await patchSettings({
           updates: {
-            services: Object.fromEntries(keys.map(key => [key, {isEnabled}])),
+            resources: Object.fromEntries(keys.map(key => [key, {isEnabled}])),
           },
         });
       }
@@ -155,7 +191,7 @@ export default async function updatesRoutes(fastify) {
   );
 
   fastify.post(
-    '/services/interval',
+    '/resources/interval',
     {schema: {body: intervalBodySchema}},
     async (request, reply) => {
       const {key} = request.body;
@@ -168,16 +204,14 @@ export default async function updatesRoutes(fastify) {
       if (!row || row.isLocked) {
         return rejectRow(reply, row);
       }
-      await patchSettings({
-        updates: {services: {[key]: {interval: parsed.data}}},
-      });
+      await patchResource(key, {interval: parsed.data});
       reply.toast('success', `Checks every ${parsed.data}.`);
       return reply.code(StatusCodes.NO_CONTENT).send();
     },
   );
 
   fastify.post(
-    '/services/check',
+    '/resources/check',
     {schema: {body: keyBodySchema}},
     async (request, reply) => {
       const {key} = request.body;

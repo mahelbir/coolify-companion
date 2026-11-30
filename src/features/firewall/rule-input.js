@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {listField} from '../../lib/settings-fields.js';
 import {isMultiPortSpec, isPortListTooLong, parsePortSpec} from './ports.js';
 import {isAddressOrCidr} from './ufw-status.js';
 
@@ -76,8 +77,7 @@ const selectedRuleSchema = z
   .pipe(deleteInputSchema);
 
 export const bulkDeleteInputSchema = z.object({
-  rules: z.preprocess(
-    value => (value === undefined ? [] : [value].flat()),
+  rules: listField(
     z
       .array(selectedRuleSchema)
       .min(1, {error: SELECT_RULES_MESSAGE})

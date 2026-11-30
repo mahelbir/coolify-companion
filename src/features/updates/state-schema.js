@@ -20,7 +20,7 @@ const runErrorSchema = z.object({
 
 export const updatesStateSchema = z
   .object({
-    services: z.record(z.string(), recordSchema).prefault({}),
+    resources: z.record(z.string(), recordSchema).prefault({}),
     tokenError: runErrorSchema.nullable().default(null),
   })
   .prefault({});

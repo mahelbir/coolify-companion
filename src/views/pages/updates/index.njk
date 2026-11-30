@@ -3,7 +3,7 @@
 {% from "components/resource-list.njk" import search %}
 
 {% block content %}
-{{ pageHeader('Updates', 'Check the images of chosen services on a schedule and redeploy the resource when a newer image is out.') }}
+{{ pageHeader('Updates', 'Check the images of chosen resources on a schedule and redeploy the resource when a newer image is out.') }}
 <div class="flex flex-col gap-3">
   {% if dockerError %}
   {% call callout('danger', 'Docker is not reachable') %}{{ dockerError }}{% endcall %}
