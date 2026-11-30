@@ -1,4 +1,4 @@
-{% from "components/ui.njk" import card, field %}
+{% from "components/ui.njk" import card, field, segmented %}
 
 {% set actionOptions = [
   {value: 'allow', label: 'Allow'},
@@ -70,10 +70,10 @@
     {% endcall %}
     {% call field('rule-source', 'Source') %}
     <input id="rule-source" name="source" class="input w-full font-mono" maxlength="64" autocomplete="off" spellcheck="false" placeholder="any" x-model="source" x-ref="source">
-    <div class="view-toggle w-fit gap-0.5 p-0.5" role="group" aria-label="Source shortcuts">
+    <div class="{{ segmented.group }}" role="group" aria-label="Source shortcuts">
       {% for shortcut in sourceShortcuts %}
-      <button type="button" class="h-6 rounded-md px-2 text-[11px] font-medium transition-colors" @click="source = {{ shortcut.value | dump }}"
-        :class="isSource({{ shortcut.value | dump }}) ? 'control-selected' : 'text-neutral-500 hover:text-black dark:text-fg-dim dark:hover:text-fg'"
+      <button type="button" class="{{ segmented.item }}" @click="source = {{ shortcut.value | dump }}"
+        :class="isSource({{ shortcut.value | dump }}) ? '{{ segmented.active }}' : '{{ segmented.idle }}'"
         :aria-pressed="isSource({{ shortcut.value | dump }}).toString()">{{ shortcut.label }}</button>
       {% endfor %}
     </div>

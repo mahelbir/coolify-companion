@@ -1,5 +1,5 @@
 {% extends "layouts/app.njk" %}
-{% from "components/ui.njk" import pageHeader, card, statusBadge, callout %}
+{% from "components/ui.njk" import pageHeader, card, statusBadge, callout, segmented %}
 
 {% set themes = [
   {value: 'dark', label: 'Dark'},
@@ -30,17 +30,17 @@
         try { localStorage.setItem('theme', value); } catch {}
         applyTheme(value);
       }
-    }" class="view-toggle w-fit gap-0.5 p-0.5" role="radiogroup" aria-label="Theme">
+    }" class="{{ segmented.group }}" role="radiogroup" aria-label="Theme">
     {% for option in themes %}
     <button type="button" role="radio" @click="apply('{{ option.value }}')" :aria-checked="theme === '{{ option.value }}'"
-      :class="theme === '{{ option.value }}' ? 'control-selected' : 'text-neutral-500 hover:text-black dark:text-fg-dim dark:hover:text-fg'"
-      class="h-7 rounded-md px-3 text-[12px] font-medium transition-colors">{{ option.label }}</button>
+      :class="theme === '{{ option.value }}' ? '{{ segmented.active }}' : '{{ segmented.idle }}'"
+      class="{{ segmented.item }}">{{ option.label }}</button>
     {% endfor %}
   </div>
   {% endcall %}
 
   {% call card('About') %}
-  <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-[12px] sm:grid-cols-[12rem_1fr]">
+  <dl class="grid grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2.5 text-[12px] sm:grid-cols-[12rem_minmax(0,1fr)]">
     <dt class="text-neutral-500 dark:text-fg-dim">Source code</dt>
     <dd><a href="{{ sourceUrl }}" target="_blank" rel="noopener" class="underline underline-offset-2">{{ sourceUrl | replace('https://', '') }}</a> · AGPL-3.0</dd>
     <dt class="text-neutral-500 dark:text-fg-dim">Coolify API address</dt>

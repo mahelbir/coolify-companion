@@ -1,4 +1,4 @@
-{% from "components/ui.njk" import icon %}
+{% from "components/ui.njk" import icon, segmented %}
 
 {% set listInclude = "#resource-search, #resource-list [name=filter], #resource-list [name=size]" %}
 
@@ -20,12 +20,12 @@ hx-get="{{ url }}" hx-target="#resource-list" hx-swap="outerHTML" hx-push-url="t
 {% macro filters(list, url) %}
 <input type="hidden" name="filter" value="{{ list.filter }}">
 <input type="hidden" name="size" value="{{ list.size }}">
-<div class="view-toggle w-fit gap-0.5 p-0.5" role="group" aria-label="Filter">
+<div class="{{ segmented.group }}" role="group" aria-label="Filter">
   {% for option in list.filters %}
   <button type="button" {{ listAttrs(url) }} hx-vals='{"filter": "{{ option.key }}", "page": 1}'
-    class="h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors {{ 'control-selected' if option.key == list.filter else 'text-neutral-500 hover:text-black dark:text-fg-dim dark:hover:text-fg' }}"
+    class="{{ segmented.item }} {{ segmented.active if option.key == list.filter else segmented.idle }}"
     aria-pressed="{{ 'true' if option.key == list.filter else 'false' }}">
-    {{ option.label }} <span class="ml-0.5 tabular-nums opacity-70">{{ option.count }}</span>
+    {{ option.label }} <span class="tabular-nums opacity-70">{{ option.count }}</span>
   </button>
   {% endfor %}
 </div>

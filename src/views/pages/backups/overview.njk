@@ -24,7 +24,7 @@
       <div><button type="submit" class="button button-highlighted">Save</button></div>
     </form>
 
-    <dl class="grid grid-cols-1 gap-x-6 gap-y-3 border-t border-neutral-200 pt-4 text-[12px] sm:grid-cols-[12rem_1fr] dark:border-white/[0.06]">
+    <dl class="grid grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2.5 border-t border-neutral-200 pt-4 text-[12px] sm:grid-cols-[12rem_minmax(0,1fr)] dark:border-white/[0.06]">
       <dt class="text-neutral-500 dark:text-fg-dim">Last run</dt>
       <dd>{% if run.runningSince %}{{ statusBadge('running', 'Running since ' + (run.runningSince | dateTime), 'Started ' + (run.runningSince | relativeTime)) }}{% elif run.isRunning %}{{ statusBadge('running', 'Running') }}{% elif backups.lastRunAt %}<span title="{{ backups.lastRunAt | dateTime }}">{{ backups.lastRunAt | relativeTime }}</span>{% else %}{{ statusBadge('neutral', 'Never') }}{% endif %}</dd>
       <dt class="text-neutral-500 dark:text-fg-dim">Deletions held until</dt>
