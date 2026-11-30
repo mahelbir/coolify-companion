@@ -152,6 +152,7 @@ export default async function updatesRoutes(fastify) {
       }
       await patchResource(key, {
         excludedServices: toExcludedServices(row, images),
+        onlyServices: null,
       });
       return reply.page(ROW_TEMPLATE, {row: await findRow(key)});
     },

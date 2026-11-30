@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {groupBy} from 'es-toolkit';
 import {collectResources, isLockedContainer} from './checker.js';
-import {getResourceSettings} from './settings-schema.js';
+import {getResourceSettings, isServiceExcluded} from './settings-schema.js';
 import {CheckResult} from './state-schema.js';
 
 const ROW_ID_LENGTH = 16;
@@ -53,14 +53,15 @@ export function describeStatus({record, isLocked, isChecking}) {
   return {...status, message: record.message, at: record.checkedAt};
 }
 
-export function toImageGroups(services, {excludedServices, repoDigests}) {
-  const excluded = new Set(excludedServices);
+export function toImageGroups(services, {setting, repoDigests}) {
   return Object.entries(groupBy(services, service => service.image)).map(
     ([image, group]) => ({
       image,
       services: group.map(service => service.service),
       isLocked: group.every(service => isLockedContainer(service, repoDigests)),
-      isIncluded: group.some(service => !excluded.has(service.service)),
+      isIncluded: group.some(
+        service => !isServiceExcluded(setting, service.service),
+      ),
     }),
   );
 }
@@ -76,10 +77,7 @@ export function buildUpdateRows({
   return collectResources(containers).map(resource => {
     const setting = getResourceSettings(resources, resource.key);
     const record = records[resource.key];
-    const images = toImageGroups(resource.services, {
-      excludedServices: setting.excludedServices,
-      repoDigests,
-    });
+    const images = toImageGroups(resource.services, {setting, repoDigests});
     const isLocked = images.every(image => image.isLocked);
     const isRowChecking = isChecking(resource.key);
     const services = resource.services.map(service => service.service);

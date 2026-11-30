@@ -3,6 +3,7 @@ import {describeTokenCheck} from '../../lib/coolify.js';
 import {groupResources} from '../../lib/docker.js';
 import {isBuiltByCoolify, isBuiltLocally} from './images.js';
 import {isDue} from './schedule.js';
+import {isServiceExcluded} from './settings-schema.js';
 import {CheckResult} from './state-schema.js';
 
 export const PULL_LIMIT = 2;
@@ -39,10 +40,9 @@ export function isLockedContainer(container, repoDigests) {
 }
 
 export function selectCheckedServices(resource, setting, repoDigests) {
-  const excluded = new Set(setting?.excludedServices ?? []);
   return resource.services.filter(
     service =>
-      !excluded.has(service.service) &&
+      !isServiceExcluded(setting, service.service) &&
       !isLockedContainer(service, repoDigests),
   );
 }

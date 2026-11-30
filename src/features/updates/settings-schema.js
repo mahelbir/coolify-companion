@@ -12,6 +12,7 @@ const resourceSchema = z.object({
   isEnabled: z.boolean().default(false),
   interval: intervalField.default(DEFAULT_INTERVAL).catch(DEFAULT_INTERVAL),
   excludedServices: z.array(z.string()).default([]),
+  onlyServices: z.array(z.string()).nullable().default(null),
 });
 
 function toResourceSettings(services) {
@@ -23,13 +24,18 @@ function toResourceSettings(services) {
   return {
     isEnabled: enabled.length > 0,
     interval: fastest?.setting.interval ?? DEFAULT_INTERVAL,
-    excludedServices:
-      enabled.length > 0
-        ? services
-            .filter(({setting}) => setting.isEnabled !== true)
-            .map(({service}) => service)
-        : [],
+    excludedServices: [],
+    onlyServices:
+      enabled.length > 0 ? enabled.map(({service}) => service) : null,
   };
+}
+
+export function isServiceExcluded(setting, service) {
+  const onlyServices = setting?.onlyServices ?? null;
+  return (
+    (setting?.excludedServices ?? []).includes(service) ||
+    (onlyServices !== null && !onlyServices.includes(service))
+  );
 }
 
 export const updatesSettingsSchema = z
