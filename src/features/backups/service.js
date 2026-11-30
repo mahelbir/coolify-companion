@@ -1,4 +1,4 @@
-import {uniq} from 'es-toolkit';
+import {groupResources} from '../../lib/docker.js';
 import {createLogger} from '../../lib/logger.js';
 import {describeError} from './file-walk.js';
 import {groupBackupResources} from './runner.js';
@@ -115,7 +115,7 @@ async function loadContainers() {
   }
 }
 
-function toScanState(key, {saved, settings, services}) {
+function toScanState(key, {saved, settings, serviceNames}) {
   const excluded = new Set(settings.excludedDatabases);
   return {
     key,
@@ -124,7 +124,7 @@ function toScanState(key, {saved, settings, services}) {
       ...database,
       isIncluded: !excluded.has(database.path),
     })),
-    hasSeveralServices: services.length > 1,
+    hasSeveralServices: serviceNames.length > 1,
     scannedAt: saved?.scannedAt ?? null,
     scanError: saved?.scanError ?? '',
     isScanPending: pendingScans.has(key),
@@ -134,17 +134,17 @@ function toScanState(key, {saved, settings, services}) {
 function toRow(group, {config, current, links}) {
   const saved = current.resources[group.key];
   const settings = getResourceSettings(config.resources, group.key);
-  const services = uniq(group.containers.map(container => container.service));
   return {
-    ...toScanState(group.key, {saved, settings, services}),
+    ...toScanState(group.key, {
+      saved,
+      settings,
+      serviceNames: group.serviceNames,
+    }),
     projectName: group.projectName,
     environmentName: group.environmentName,
     resourceName: group.resourceName,
-    service: services.join(', '),
-    serviceLabel:
-      services.length === 1 && services[0] === group.resourceName
-        ? ''
-        : services.join(', '),
+    service: group.serviceNames.join(', '),
+    serviceLabel: group.serviceLabel,
     image: group.containers.map(container => container.image).join(' '),
     name: group.containers.map(container => container.name).join(', '),
     link: links.get(group.project) ?? null,
@@ -183,11 +183,10 @@ export async function loadResourceScan(key) {
   return toScanState(key, {
     saved: current.resources[key],
     settings: getResourceSettings(config.resources, key),
-    services: uniq(
-      containers
-        .filter(container => container.project === key)
-        .map(container => container.service),
-    ),
+    serviceNames:
+      groupResources(
+        containers.filter(container => container.project === key),
+      )[0]?.serviceNames ?? [],
   });
 }
 

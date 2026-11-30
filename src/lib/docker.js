@@ -2,7 +2,7 @@ import {PassThrough} from 'node:stream';
 import {text} from 'node:stream/consumers';
 import {finished} from 'node:stream/promises';
 import Docker from 'dockerode';
-import {delay, groupBy, orderBy, withTimeout} from 'es-toolkit';
+import {delay, groupBy, orderBy, uniq, withTimeout} from 'es-toolkit';
 import {StatusCodes} from 'http-status-codes';
 
 const DEFAULT_EXEC_TIMEOUT_MS = 60000;
@@ -65,12 +65,17 @@ export function groupResources(containers) {
       const named =
         group.find(container => container.labels?.[Label.RESOURCE_NAME]) ??
         group[0];
+      const serviceNames = uniq(group.map(container => container.service));
+      const isNamedByService =
+        serviceNames.length === 1 && serviceNames[0] === named.resourceName;
       return {
         key: project,
         project,
         projectName: named.projectName,
         environmentName: named.environmentName,
         resourceName: named.resourceName,
+        serviceNames,
+        serviceLabel: isNamedByService ? '' : serviceNames.join(', '),
         containers: group,
       };
     },

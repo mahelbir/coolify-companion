@@ -80,7 +80,6 @@ export function buildUpdateRows({
     const images = toImageGroups(resource.services, {setting, repoDigests});
     const isLocked = images.every(image => image.isLocked);
     const isRowChecking = isChecking(resource.key);
-    const services = resource.services.map(service => service.service);
     return {
       id: toRowId(resource.key),
       key: resource.key,
@@ -88,11 +87,8 @@ export function buildUpdateRows({
       projectName: resource.projectName,
       environmentName: resource.environmentName,
       resourceName: resource.resourceName,
-      service: services.join(', '),
-      serviceLabel:
-        services.length === 1 && services[0] === resource.resourceName
-          ? ''
-          : services.join(', '),
+      service: resource.serviceNames.join(', '),
+      serviceLabel: resource.serviceLabel,
       name: resource.containers.map(container => container.name).join(', '),
       image: images.map(image => image.image).join(' '),
       images,
