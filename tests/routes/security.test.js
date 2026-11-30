@@ -181,6 +181,12 @@ describe('without a password', () => {
     expect(response.headers.location).toBe('/');
   });
 
+  it('sends home to the settings page', async () => {
+    const response = await app.inject({url: '/'});
+    expect(response.statusCode).toBe(302);
+    expect(response.headers.location).toBe('/settings');
+  });
+
   it('answers an unknown path with a 404 page', async () => {
     const response = await app.inject({url: '/missing'});
     expect(response.statusCode).toBe(404);
