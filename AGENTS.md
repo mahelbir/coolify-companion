@@ -33,6 +33,9 @@ user-facing text is English.
 - `src/views/layouts/app.njk` is the page shell; a page extends it and fills `content`. Render pages with
   `reply.page`, which adds the shell context (nav, login state, CSRF token, CSP nonce, Coolify link). Report
   an action's outcome with `reply.toast`; it reaches the toast stack through an htmx trigger.
+- Every htmx request and page load shows the top busy bar, and the button that started a request shows a spinner
+  (`public/assets/busy.js`, `src/styles/app.css`). Polling with an `every` trigger stays silent; a confirm dialog's
+  spinner lands on the button that opened it.
 - Macros: `src/views/components/ui.njk` (icon, page header, callout, status badge, checkbox, field, card, empty
   state, confirm button) and `src/views/components/resource-list.njk` (search, filters, group header, pager).
 - A list page renders its list block in its own template; when `request.htmxTarget` names that block, the route

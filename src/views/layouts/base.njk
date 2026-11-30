@@ -20,6 +20,7 @@
   </script>
   <link rel="icon" href="{{ assetUrl('favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ assetUrl('app.css') }}">
+  <script defer src="{{ assetUrl('busy.js') }}"></script>
   <script defer src="{{ vendorUrl('htmx', 'htmx.min.js') }}"></script>
   <script defer src="{{ vendorUrl('htmx', 'ext/hx-alpine-compat.min.js') }}"></script>
   <script defer src="{{ vendorUrl('alpine-focus', 'cdn.min.js') }}"></script>
@@ -28,6 +29,7 @@
   <script defer src="{{ vendorUrl('alpine', 'cdn.min.js') }}"></script>
 </head>
 <body class="bg-neutral-50 text-black dark:bg-app dark:text-inherit" hx-headers:inherited='{"x-csrf-token": "{{ csrfToken }}"}'>
+  <div class="busy-indicator" aria-hidden="true"></div>
   {% block body %}{% endblock %}
 </body>
 </html>

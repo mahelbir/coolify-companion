@@ -1,3 +1,112 @@
 @import './coolify/app.css';
 
 @source '../views';
+
+.busy-indicator {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 2000;
+  height: 2px;
+  pointer-events: none;
+  visibility: hidden;
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    var(--color-coollabs),
+    transparent
+  );
+  background-repeat: no-repeat;
+  background-size: 50% 100%;
+}
+
+.dark .busy-indicator {
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    var(--color-brand-light),
+    transparent
+  );
+}
+
+[data-busy] .busy-indicator {
+  visibility: visible;
+  animation:
+    busy-slide 1.2s linear infinite,
+    busy-reveal 200ms linear 150ms backwards;
+}
+
+@keyframes busy-slide {
+  from {
+    background-position: -50% 0;
+  }
+  to {
+    background-position: 150% 0;
+  }
+}
+
+@keyframes busy-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+:is(
+  button.htmx-request,
+  form.htmx-request button[type='submit'],
+  .confirm-action.htmx-request > button
+) {
+  --busy-spinner-color: var(--color-neutral-600);
+  position: relative;
+  pointer-events: none;
+  animation: busy-hide-label 0s linear 150ms forwards;
+
+  .dark & {
+    --busy-spinner-color: var(--color-neutral-300);
+  }
+
+  &.button-highlighted {
+    --busy-spinner-color: #fff;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 0.875rem;
+    height: 0.875rem;
+    border: 2px solid var(--busy-spinner-color);
+    border-inline-end-color: transparent;
+    border-radius: 9999px;
+    animation:
+      busy-spin 0.7s linear infinite,
+      busy-reveal 200ms linear 150ms backwards;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: busy-reveal 200ms linear 150ms backwards;
+    }
+  }
+}
+
+@keyframes busy-hide-label {
+  to {
+    color: transparent;
+  }
+}
+
+@keyframes busy-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-busy] .busy-indicator {
+    background-size: 100% 100%;
+    animation: busy-reveal 200ms linear 150ms backwards;
+  }
+}
