@@ -66,7 +66,7 @@ export function describeStatus({
   return {...status, message: record.message, at: record.checkedAt};
 }
 
-export function toImageGroups(services, {setting, repoDigests}) {
+export function toImageGroups(services, {setting, registryImageIds}) {
   return Object.entries(groupBy(services, service => service.image)).map(
     ([image, group]) => {
       const names = group.map(service => service.service);
@@ -78,7 +78,7 @@ export function toImageGroups(services, {setting, repoDigests}) {
         services: names,
         tickedServices: includedNames.length > 0 ? includedNames : names,
         isLocked: group.every(service =>
-          isLockedContainer(service, repoDigests),
+          isLockedContainer(service, registryImageIds),
         ),
         isIncluded: includedNames.length > 0,
       };
@@ -88,7 +88,7 @@ export function toImageGroups(services, {setting, repoDigests}) {
 
 export function buildUpdateRows({
   containers,
-  repoDigests,
+  registryImageIds,
   resources,
   records,
   links,
@@ -97,7 +97,10 @@ export function buildUpdateRows({
   return collectResources(containers).map(resource => {
     const setting = getResourceSettings(resources, resource.key);
     const record = records[resource.key];
-    const images = toImageGroups(resource.services, {setting, repoDigests});
+    const images = toImageGroups(resource.services, {
+      setting,
+      registryImageIds,
+    });
     const isLocked = images.every(image => image.isLocked);
     const isRowChecking = isChecking(resource.key);
     const isEnabled = !isLocked && setting.isEnabled;

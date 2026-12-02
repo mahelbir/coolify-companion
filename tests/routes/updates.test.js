@@ -125,10 +125,7 @@ describe('list view', () => {
     ];
     const rows = buildUpdateRows({
       containers,
-      repoDigests: new Map([
-        ['sha256:web', ['web@sha256:1']],
-        ['sha256:pg', ['postgres@sha256:1']],
-      ]),
+      registryImageIds: new Set(['sha256:web', 'sha256:pg']),
       resources: {
         p1: {isEnabled: true, interval: '6h', excludedServices: ['db']},
       },

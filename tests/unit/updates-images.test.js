@@ -5,6 +5,7 @@ import {
   createImagePuller,
   isBuiltByCoolify,
   isBuiltLocally,
+  listRegistryImageIds,
 } from '../../src/features/updates/images.js';
 
 function createFakeDocker({events = {}, waitMs = 5} = {}) {
@@ -58,10 +59,40 @@ function createFakeDocker({events = {}, waitMs = 5} = {}) {
 }
 
 describe('isBuiltLocally', () => {
-  it('locks an image without a registry digest', () => {
-    expect(isBuiltLocally([])).toBe(true);
-    expect(isBuiltLocally(undefined)).toBe(true);
-    expect(isBuiltLocally(['nginx@sha256:abc'])).toBe(false);
+  it('locks a tagged image without a registry digest', () => {
+    expect(isBuiltLocally({RepoTags: ['app:latest'], RepoDigests: []})).toBe(
+      true,
+    );
+    expect(
+      isBuiltLocally({
+        RepoTags: ['nginx:1'],
+        RepoDigests: ['nginx@sha256:abc'],
+      }),
+    ).toBe(false);
+  });
+
+  it('leaves an image open once a pull moved its tag away', () => {
+    expect(isBuiltLocally({RepoTags: [], RepoDigests: []})).toBe(false);
+    expect(isBuiltLocally({})).toBe(false);
+  });
+});
+
+describe('listRegistryImageIds', () => {
+  it('lists every image that is not built locally', async () => {
+    const docker = {
+      listImages: async () => [
+        {
+          Id: 'sha256:pulled',
+          RepoTags: ['nginx:1'],
+          RepoDigests: ['nginx@sha256:1'],
+        },
+        {Id: 'sha256:moved', RepoTags: [], RepoDigests: []},
+        {Id: 'sha256:local', RepoTags: ['app:latest'], RepoDigests: []},
+      ],
+    };
+    expect(await listRegistryImageIds(docker)).toEqual(
+      new Set(['sha256:pulled', 'sha256:moved']),
+    );
   });
 });
 

@@ -39,12 +39,11 @@ function queuedRecord(deployImageIds) {
   };
 }
 
-function digestsFor(containers, lockedKeys = []) {
-  return new Map(
-    containers.map(container => [
-      container.imageId,
-      lockedKeys.includes(container.key) ? [] : [`${container.image}@sha256:1`],
-    ]),
+function registryIdsFor(containers, lockedKeys = []) {
+  return new Set(
+    containers
+      .filter(container => !lockedKeys.includes(container.key))
+      .map(container => container.imageId),
   );
 }
 
@@ -79,7 +78,7 @@ function createHarness({
   const checker = createUpdateChecker({
     listContainers: async () => containers,
     listAllContainers: async () => allContainers,
-    readRepoDigests: async () => digestsFor(containers, lockedKeys),
+    readRegistryImageIds: async () => registryIdsFor(containers, lockedKeys),
     readConfiguredImage: async id =>
       containers.find(container => container.id === id)?.image,
     pullImage: async reference => {
@@ -152,7 +151,7 @@ describe('selectDueResources', () => {
     resources.p4.isEnabled = false;
     const due = selectDueResources({
       containers,
-      repoDigests: digestsFor(containers, ['p3/built']),
+      registryImageIds: registryIdsFor(containers, ['p3/built']),
       resources,
       records: {
         p2: {
@@ -176,7 +175,7 @@ describe('selectDueResources', () => {
     resources.p2.excludedServices = ['app'];
     const due = selectDueResources({
       containers,
-      repoDigests: digestsFor(containers),
+      registryImageIds: registryIdsFor(containers),
       resources,
       records: {},
       now: NOW,
@@ -194,7 +193,7 @@ describe('selectDueResources', () => {
     ];
     const due = selectDueResources({
       containers: previews,
-      repoDigests: digestsFor(previews),
+      registryImageIds: registryIdsFor(previews),
       resources: enableAll(previews),
       records: {},
       now: NOW,

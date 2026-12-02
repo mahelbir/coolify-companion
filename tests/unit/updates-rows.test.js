@@ -36,17 +36,12 @@ const containers = [
   makeContainer('p3', 'db'),
 ];
 
-const repoDigests = new Map([
-  ['sha256:web', ['web@sha256:1']],
-  ['sha256:migrate', ['web@sha256:1']],
-  ['sha256:db', ['postgres@sha256:1']],
-  ['sha256:built', []],
-]);
+const registryImageIds = new Set(['sha256:web', 'sha256:migrate', 'sha256:db']);
 
 function build(overrides = {}) {
   return buildUpdateRows({
     containers,
-    repoDigests,
+    registryImageIds,
     resources: {
       p1: {isEnabled: true, interval: '6h', excludedServices: ['db']},
       p2: {isEnabled: true, interval: '1d'},

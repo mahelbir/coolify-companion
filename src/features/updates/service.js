@@ -17,7 +17,11 @@ import {
   PULL_LIMIT,
   withConfiguredImages,
 } from './checker.js';
-import {createImagePuller, listRepoDigests} from './images.js';
+import {
+  createImagePuller,
+  isBuiltLocally,
+  listRegistryImageIds,
+} from './images.js';
 import {readDockerConfig} from './registry-auth.js';
 import {buildUpdateRows} from './rows.js';
 
@@ -50,7 +54,7 @@ async function readRecords() {
 export const updateChecker = createUpdateChecker({
   listContainers: listUpdateContainers,
   listAllContainers: () => listCoolifyContainers({isAll: true}),
-  readRepoDigests: () => listRepoDigests(docker),
+  readRegistryImageIds: () => listRegistryImageIds(docker),
   readConfiguredImage,
   pullImage: reference => puller.pull(reference),
   deploy,
@@ -65,18 +69,18 @@ export const updateChecker = createUpdateChecker({
   onError: error => logger.error({err: error}, 'Update check failed'),
 });
 
-async function readImageDigests(imageIds) {
-  const entries = await Promise.all(
+async function inspectRegistryImageIds(imageIds) {
+  const registryIds = await Promise.all(
     uniq(imageIds).map(async id => {
       try {
         const image = await docker.getImage(id).inspect();
-        return [id, image.RepoDigests ?? []];
+        return isBuiltLocally(image) ? [] : [id];
       } catch {
-        return [id, []];
+        return [];
       }
     }),
   );
-  return new Map(entries);
+  return new Set(registryIds.flat());
 }
 
 async function readContainers() {
@@ -100,16 +104,16 @@ export async function loadUpdateRows({key = null} = {}) {
     ]);
   const containers =
     key === null ? all : all.filter(container => container.project === key);
-  let repoDigests = new Map();
+  let registryImageIds = new Set();
   if (containers.length > 0) {
-    repoDigests =
+    registryImageIds =
       key === null
-        ? await listRepoDigests(docker).catch(() => new Map())
-        : await readImageDigests(containers.map(item => item.imageId));
+        ? await listRegistryImageIds(docker).catch(() => new Set())
+        : await inspectRegistryImageIds(containers.map(item => item.imageId));
   }
   const rows = buildUpdateRows({
     containers,
-    repoDigests,
+    registryImageIds,
     resources,
     records,
     links,

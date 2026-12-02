@@ -1,7 +1,7 @@
 import {groupBy, Semaphore, uniq, uniqBy} from 'es-toolkit';
 import {describeTokenCheck} from '../../lib/coolify.js';
 import {groupResources} from '../../lib/docker.js';
-import {isBuiltByCoolify, isBuiltLocally} from './images.js';
+import {isBuiltByCoolify} from './images.js';
 import {isDue} from './schedule.js';
 import {isServiceExcluded} from './settings-schema.js';
 import {CheckResult} from './state-schema.js';
@@ -47,24 +47,24 @@ export function collectResources(containers) {
   }));
 }
 
-export function isLockedContainer(container, repoDigests) {
+export function isLockedContainer(container, registryImageIds) {
   return (
-    isBuiltLocally(repoDigests.get(container.imageId)) ||
+    !registryImageIds.has(container.imageId) ||
     isBuiltByCoolify(container.image, container.project)
   );
 }
 
-export function selectCheckedServices(resource, setting, repoDigests) {
+export function selectCheckedServices(resource, setting, registryImageIds) {
   return resource.services.filter(
     service =>
       !isServiceExcluded(setting, service.service) &&
-      !isLockedContainer(service, repoDigests),
+      !isLockedContainer(service, registryImageIds),
   );
 }
 
 export function selectDueResources({
   containers,
-  repoDigests,
+  registryImageIds,
   resources,
   records,
   now,
@@ -75,7 +75,7 @@ export function selectDueResources({
     if (setting?.isEnabled !== true || checkingKeys.has(resource.key)) {
       return [];
     }
-    const services = selectCheckedServices(resource, setting, repoDigests);
+    const services = selectCheckedServices(resource, setting, registryImageIds);
     const record = records[resource.key];
     const isResourceDue = isDue({record, interval: setting.interval, now});
     const isDeployCheck = record?.result === CheckResult.DEPLOY_QUEUED;
@@ -120,7 +120,7 @@ async function runPool(items, size, work) {
 export function createUpdateChecker({
   listContainers,
   listAllContainers = listContainers,
-  readRepoDigests,
+  readRegistryImageIds,
   readConfiguredImage,
   pullImage,
   deploy,
@@ -315,9 +315,9 @@ export function createUpdateChecker({
   }
 
   async function checkOne(key, at) {
-    const [containers, repoDigests, resources] = await Promise.all([
+    const [containers, registryImageIds, resources] = await Promise.all([
       listContainers(),
-      readRepoDigests(),
+      readRegistryImageIds(),
       readResources(),
     ]);
     const resource = collectResources(containers).find(
@@ -329,7 +329,7 @@ export function createUpdateChecker({
     const services = selectCheckedServices(
       resource,
       resources[key],
-      repoDigests,
+      registryImageIds,
     );
     if (services.length === 0) {
       return record(key, at, CheckResult.ERROR, NOTHING_TO_CHECK_MESSAGE);
@@ -344,16 +344,16 @@ export function createUpdateChecker({
 
     async runScheduled() {
       const at = now();
-      const [containers, repoDigests, saved, records] = await Promise.all([
+      const [containers, registryImageIds, saved, records] = await Promise.all([
         listContainers(),
-        readRepoDigests(),
+        readRegistryImageIds(),
         readResources(),
         readRecords(),
       ]);
       const resources = await settleOnlyServices(saved);
       const due = selectDueResources({
         containers,
-        repoDigests,
+        registryImageIds,
         resources,
         records,
         now: at,
