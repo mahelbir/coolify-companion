@@ -1,5 +1,8 @@
 import {StatusCodes} from 'http-status-codes';
+import ms from 'ms';
 import {z} from 'zod';
+import {QUIET_PERIOD_MS} from '../../features/backups/coolify-staging.js';
+import {HOLD_MS, MAX_RUN_GAP_MS} from '../../features/backups/hold.js';
 import {
   BACKUP_FILTER_KEYS,
   BACKUP_FILTERS,
@@ -39,6 +42,9 @@ import {patchSettings} from '../../lib/settings.js';
 const PAGE = 'pages/backups/index.njk';
 const LIST = 'pages/backups/list.njk';
 const OVERVIEW = 'pages/backups/overview.njk';
+const HOLD_DURATION = ms(HOLD_MS, {long: true});
+const RUN_GAP_DURATION = ms(MAX_RUN_GAP_MS, {long: true});
+const QUIET_PERIOD_DURATION = ms(QUIET_PERIOD_MS, {long: true});
 const SCAN_STATUS = 'pages/backups/scan-status.njk';
 const SNAPSHOT_STATUS = 'pages/backups/snapshot-status.njk';
 const RESOURCE_SCAN = 'pages/backups/databases.njk';
@@ -103,6 +109,9 @@ const keyBodySchema = z.object({key: keyField});
 function describeOverview(backups) {
   return {
     backups,
+    holdDuration: HOLD_DURATION,
+    runGapDuration: RUN_GAP_DURATION,
+    quietPeriodDuration: QUIET_PERIOD_DURATION,
     isHeld: backups.holdUntil !== null && backupsDeps.now() < backups.holdUntil,
     isScanning: isScanning(),
     run: describeRunActivity(backups),

@@ -15,7 +15,7 @@
   </div>
   {% set scan = row %}{% include "pages/backups/databases.njk" %}
   <div data-label="Enabled">{{ checkbox(row.domId + '-enabled', 'isEnabled', row.settings.isEnabled, '', false, {'aria-label': 'Snapshot ' + row.resourceName}) }}</div>
-  <div data-label="Interval"><input name="interval" type="text" required spellcheck="false" autocomplete="off" aria-label="Interval" class="input h-8! w-full font-mono text-[12px]!" value="{{ row.settings.interval }}" title="A duration such as 30m, 1h or 1d"></div>
+  <div data-label="Interval"><input name="interval" type="text" required spellcheck="false" autocomplete="off" aria-label="Interval" class="input h-8! w-full font-mono text-[12px]!" value="{{ row.settings.interval }}" title="A duration such as {{ intervalExamples }}"></div>
   <div data-label="Keep count"><input name="keepCount" type="number" min="0" step="1" required aria-label="Keep count" class="input h-8! w-full text-[12px]! tabular-nums" value="{{ row.settings.keepCount }}" title="Snapshots to keep, 0 keeps all"></div>
   <div data-label="Keep days"><input name="keepDays" type="number" min="0" step="1" required aria-label="Keep days" class="input h-8! w-full text-[12px]! tabular-nums" value="{{ row.settings.keepDays }}" title="Days to keep, 0 keeps all"></div>
   <div class="min-w-0" data-label="Last snapshot">{% set status = row %}{% include "pages/backups/snapshot-status.njk" %}</div>

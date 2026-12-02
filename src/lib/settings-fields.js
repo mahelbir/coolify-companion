@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {TASK_INTERVAL_MS} from './tasks.js';
 
 const UNIT_SUFFIX = /[a-z]$/i;
+export const INTERVAL_EXAMPLES = '30m, 12h or 1d';
 
 export function toIntervalMs(text) {
   const input = String(text ?? '').trim();
@@ -20,7 +21,7 @@ export const intervalField = z
   .trim()
   .refine(
     value => toIntervalMs(value) !== null,
-    'Must be a duration such as 30m, 12h or 1d',
+    `Must be a duration such as ${INTERVAL_EXAMPLES}`,
   );
 
 export const checkboxField = z

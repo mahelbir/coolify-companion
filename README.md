@@ -22,7 +22,7 @@ Coolify Companion is not affiliated with or endorsed by Coolify or coolLabs.
 
 ## Requirements
 
-- Coolify 4.0.0-beta.381 or later, with API access turned on and a token that can deploy.
+- Coolify 4.0.0 stable or later, with API access turned on and a token that can deploy.
 - For Firewall: [ufw-manager](https://github.com/mahelbir/ufw-manager) on the same server.
 
 ## Installation

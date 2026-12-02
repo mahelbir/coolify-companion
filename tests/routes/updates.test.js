@@ -3,7 +3,7 @@ import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {buildApp} from '../../src/build.js';
 import {cookieNames} from '../setup/cookie-names.js';
 import {config} from '../../src/config/index.js';
-import {formatDateTime, formatRelative} from '../../src/lib/datetime.js';
+import {configureViewEnvironment} from '../../src/plugins/view.js';
 import {
   buildUpdateRows,
   UPDATE_FILTERS,
@@ -151,9 +151,7 @@ describe('list view', () => {
       new nunjucks.FileSystemLoader(config.viewsPath),
       {autoescape: true},
     );
-    env.addGlobal('icons', {});
-    env.addFilter('relativeTime', formatRelative);
-    env.addFilter('dateTime', formatDateTime);
+    configureViewEnvironment(env);
     return env.render('pages/updates/list.njk', {list, listUrl: '/updates'});
   }
 

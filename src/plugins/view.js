@@ -7,11 +7,24 @@ import {config} from '../config/index.js';
 import {getCoolifyPublicUrl} from '../lib/coolify.js';
 import {formatDateTime, formatRelative} from '../lib/datetime.js';
 import {buildNav} from '../lib/nav.js';
+import {INTERVAL_EXAMPLES} from '../lib/settings-fields.js';
 import {toAssetUrl, toVendorUrl} from '../lib/assets.js';
+
+const POLL_INTERVAL = '2s';
 
 const icons = JSON.parse(
   readFileSync(path.join(config.viewsPath, 'vendor/icons.json'), 'utf8'),
 );
+
+export function configureViewEnvironment(env) {
+  env.addGlobal('icons', icons);
+  env.addGlobal('assetUrl', toAssetUrl);
+  env.addGlobal('vendorUrl', toVendorUrl);
+  env.addGlobal('intervalExamples', INTERVAL_EXAMPLES);
+  env.addGlobal('pollInterval', POLL_INTERVAL);
+  env.addFilter('relativeTime', formatRelative);
+  env.addFilter('dateTime', formatDateTime);
+}
 
 export default fp(
   async function viewPlugin(fastify) {
@@ -22,15 +35,7 @@ export default fp(
       defaultContext: {
         sourceUrl: config.sourceUrl,
       },
-      options: {
-        onConfigure(env) {
-          env.addGlobal('icons', icons);
-          env.addGlobal('assetUrl', toAssetUrl);
-          env.addGlobal('vendorUrl', toVendorUrl);
-          env.addFilter('relativeTime', formatRelative);
-          env.addFilter('dateTime', formatDateTime);
-        },
-      },
+      options: {onConfigure: configureViewEnvironment},
     });
 
     fastify.decorateRequest('isHtmx', {

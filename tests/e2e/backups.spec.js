@@ -7,12 +7,12 @@ const STAGING_TIMEOUT_MS = 150000;
 
 test.describe.configure({mode: 'serial'});
 
-test('saves the folders and shows the Coolify field only when copying', async ({
+test('saves the folders and shows the Coolify field only when staging', async ({
   page,
 }) => {
   await page.goto('/backups');
   const form = page.locator('form[hx-post="/backups/settings"]');
-  const copy = form.getByRole('checkbox', {name: 'Copy Coolify backups'});
+  const staging = form.getByRole('checkbox', {name: 'Stage Coolify backups'});
   const coolifyFolder = form.getByRole('textbox', {
     name: 'Coolify backups folder',
   });
@@ -20,11 +20,11 @@ test('saves the folders and shows the Coolify field only when copying', async ({
   await form
     .getByRole('textbox', {name: 'Ready folder'})
     .fill(path.posix.join(getVolumePath('ready'), 'ready'));
-  await copy.check();
+  await staging.check();
   await expect(coolifyFolder).toBeVisible();
-  await copy.uncheck();
+  await staging.uncheck();
   await expect(coolifyFolder).toBeHidden();
-  await copy.check();
+  await staging.check();
   await coolifyFolder.fill(getVolumePath('coolify-backups'));
   const volumeScan = form.getByRole('checkbox', {name: 'Scan Docker volumes'});
   await expect(volumeScan).not.toBeChecked();
@@ -33,7 +33,7 @@ test('saves the folders and shows the Coolify field only when copying', async ({
   await expect(page.getByText('Backup settings saved.')).toBeVisible();
 
   await page.reload();
-  await expect(copy).toBeChecked();
+  await expect(staging).toBeChecked();
   await expect(volumeScan).toBeChecked();
   await expect(coolifyFolder).toHaveValue(getVolumePath('coolify-backups'));
 });

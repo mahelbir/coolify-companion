@@ -41,7 +41,7 @@
 
 {% macro updateRow(row) %}
 <div id="{{ row.id }}" class="data-table-row mobile-stack md:min-w-[920px] border-b border-neutral-200 last:border-b-0 dark:border-white/[0.08] {{ gridClass }}"
-  {% if row.isChecking %}hx-get="/updates/resources/row?key={{ row.key | urlencode }}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  {% if row.isChecking %}hx-get="/updates/resources/row?key={{ row.key | urlencode }}" hx-trigger="every {{ pollInterval }}" hx-target="this" hx-swap="outerHTML"{% endif %}>
   <div class="min-w-0">
     {% if row.link %}
     <a href="{{ row.link }}" target="_blank" rel="noopener noreferrer" class="inline-flex max-w-full items-center gap-1 text-[12px] font-medium text-neutral-950 hover:underline dark:text-fg" title="Open in Coolify">

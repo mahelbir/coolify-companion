@@ -16,6 +16,7 @@ import {createMountTable} from '../../src/features/backups/mount-table.js';
 import {backupsDeps} from '../../src/features/backups/runtime.js';
 import {isScanning, startScan} from '../../src/features/backups/service.js';
 import {backupsTask} from '../../src/features/backups/task.js';
+import {INTERVAL_EXAMPLES} from '../../src/lib/settings-fields.js';
 import {patchSettings, settings, state} from '../../src/lib/settings.js';
 import {buildApp} from '../../src/build.js';
 
@@ -113,6 +114,9 @@ describe('backups page', () => {
     );
     expect(response.body).toContain('worker');
     expect(response.body).toContain('0/2 enabled');
+    expect(response.body).toContain(
+      `title="A duration such as ${INTERVAL_EXAMPLES}"`,
+    );
   });
 
   it('renders only the list block for an htmx list request', async () => {
@@ -193,7 +197,7 @@ describe('backups settings', () => {
     expect(response.headers['hx-trigger']).toContain(message);
   });
 
-  it('checks the Coolify backups folder only while copying is on', async () => {
+  it('checks the Coolify backups folder only while staging is on', async () => {
     await post(
       '/backups/settings',
       'isCoolifyStagingEnabled=true&readyPath=/data/backup-ready&coolifyBackupsPath=/srv/coolify-backups',
@@ -227,11 +231,27 @@ describe('backups settings', () => {
     );
   });
 
-  it('shows the Coolify backups folder field only while copying is on', async () => {
+  it('shows the Coolify backups folder field only while staging is on', async () => {
     const page = await app.inject({url: '/backups'});
-    expect(page.body).toContain('Copy Coolify backups');
+    expect(page.body).toContain('Stage Coolify backups');
     expect(page.body).toContain('x-show="isStaging"');
     expect(page.body).toContain('x-model="isStaging"');
+  });
+
+  it('explains the staging wait and the deletion hold with their lengths', async () => {
+    const page = await app.inject({url: '/backups'});
+    expect(page.body).toContain('has not changed for 30 minutes');
+    expect(page.body).toContain(
+      'A safety step after the first start and after unusual events: if backup runs stop for over 10 minutes',
+    );
+    expect(page.body).toContain(
+      'must skip folders with a CACHEDIR.TAG file, such as the hidden work folder',
+    );
+    expect(page.body).toContain(
+      'deletes no staged backup and no old snapshot for 6 hours',
+    );
+    expect(page.body).not.toMatch(/\bcop(y|ied|ies)\b/i);
+    expect(page.body).not.toContain('slow scans down');
   });
 
   it('saves a resource row', async () => {

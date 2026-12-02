@@ -1,5 +1,5 @@
 {% from "components/ui.njk" import checkbox, icon, middleTruncate, statusBadge %}
-<div id="{{ scan.domId }}-databases" class="min-w-0" data-label="SQLite databases"{% if scan.isScanPending %} hx-get="/backups/resources/scan" hx-vals='{"key": {{ scan.key | dump }}}' hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+<div id="{{ scan.domId }}-databases" class="min-w-0" data-label="SQLite databases"{% if scan.isScanPending %} hx-get="/backups/resources/scan" hx-vals='{"key": {{ scan.key | dump }}}' hx-trigger="every {{ pollInterval }}" hx-target="this" hx-swap="outerHTML"{% endif %}>
   {% if scan.isScanPending %}
   {{ statusBadge('running', 'Scanning…') }}
   {% else %}

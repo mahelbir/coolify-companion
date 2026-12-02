@@ -1,5 +1,5 @@
 {% from "components/ui.njk" import icon, statusBadge %}
-<div id="scan-status" class="flex flex-wrap items-center gap-3"{% if isScanning %} hx-get="/backups/scan" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+<div id="scan-status" class="flex flex-wrap items-center gap-3"{% if isScanning %} hx-get="/backups/scan" hx-trigger="every {{ pollInterval }}" hx-target="this" hx-swap="outerHTML"{% endif %}>
   {% if isScanning %}
   {{ statusBadge('running', 'Scanning…') }}
   {% elif backups.scan and backups.scan.finishedAt %}

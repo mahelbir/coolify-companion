@@ -61,7 +61,7 @@
     </select>
     {% endcall %}
     {% call field('rule-port', 'Port', 'One port, a range like 5000:5010 or a list like 80,443.') %}
-    <input id="rule-port" name="port" class="input w-full font-mono" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="5432" x-model="port" x-ref="port">
+    <input id="rule-port" name="port" class="input w-full font-mono" required maxlength="100" autocomplete="off" spellcheck="false" x-model="port" x-ref="port">
     {% endcall %}
     {% call field('rule-protocol', 'Protocol', 'Ranges and lists need TCP or UDP.') %}
     <select id="rule-protocol" name="protocol" class="select w-full" x-model="protocol">
@@ -79,7 +79,7 @@
     </div>
     {% endcall %}
     {% call field('rule-comment', 'Comment') %}
-    <input id="rule-comment" name="comment" class="input w-full" maxlength="64" autocomplete="off" placeholder="office-db" x-model="comment">
+    <input id="rule-comment" name="comment" class="input w-full" maxlength="64" autocomplete="off" placeholder="Optional" x-model="comment">
     {% endcall %}
   </div>
 

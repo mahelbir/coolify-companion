@@ -1,5 +1,5 @@
 {% from "components/ui.njk" import statusBadge %}
-<div id="{{ status.domId }}-status" class="min-w-0"{% if status.isSnapshotPending %} hx-get="/backups/resources/status" hx-vals='{"key": {{ status.key | dump }}}' hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+<div id="{{ status.domId }}-status" class="min-w-0"{% if status.isSnapshotPending %} hx-get="/backups/resources/status" hx-vals='{"key": {{ status.key | dump }}}' hx-trigger="every {{ pollInterval }}" hx-target="this" hx-swap="outerHTML"{% endif %}>
   {% if status.isSnapshotPending %}
   {{ statusBadge('running', 'Snapshot running…') }}
   {% elif status.lastSnapshot %}
