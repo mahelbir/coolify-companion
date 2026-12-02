@@ -1,7 +1,7 @@
 import {groupBy, Semaphore, uniq, uniqBy} from 'es-toolkit';
 import {describeTokenCheck} from '../../lib/coolify.js';
 import {groupResources} from '../../lib/docker.js';
-import {isBuiltByCoolify} from './images.js';
+import {ImageOrigin, isBuiltByCoolify} from './images.js';
 import {isDue} from './schedule.js';
 import {isServiceExcluded} from './settings-schema.js';
 import {CheckResult} from './state-schema.js';
@@ -47,24 +47,31 @@ export function collectResources(containers) {
   }));
 }
 
-export function isLockedContainer(container, registryImageIds) {
+export function isLockedContainer(container, {imageOrigins, record}) {
+  const origin = imageOrigins.get(container.imageId);
+  const isRegistryImage =
+    origin === ImageOrigin.REGISTRY ||
+    (origin === ImageOrigin.UNKNOWN &&
+      (record?.checkedImageIds ?? []).includes(container.imageId));
   return (
-    !registryImageIds.has(container.imageId) ||
-    isBuiltByCoolify(container.image, container.project)
+    !isRegistryImage || isBuiltByCoolify(container.image, container.project)
   );
 }
 
-export function selectCheckedServices(resource, setting, registryImageIds) {
+export function selectCheckedServices(
+  resource,
+  {setting, imageOrigins, record},
+) {
   return resource.services.filter(
     service =>
       !isServiceExcluded(setting, service.service) &&
-      !isLockedContainer(service, registryImageIds),
+      !isLockedContainer(service, {imageOrigins, record}),
   );
 }
 
 export function selectDueResources({
   containers,
-  registryImageIds,
+  imageOrigins,
   resources,
   records,
   now,
@@ -75,8 +82,12 @@ export function selectDueResources({
     if (setting?.isEnabled !== true || checkingKeys.has(resource.key)) {
       return [];
     }
-    const services = selectCheckedServices(resource, setting, registryImageIds);
     const record = records[resource.key];
+    const services = selectCheckedServices(resource, {
+      setting,
+      imageOrigins,
+      record,
+    });
     const isResourceDue = isDue({record, interval: setting.interval, now});
     const isDeployCheck = record?.result === CheckResult.DEPLOY_QUEUED;
     return services.length > 0 && isResourceDue
@@ -94,6 +105,10 @@ export function selectDueResources({
 
 function toDeployMessage(response) {
   return response?.deployments?.[0]?.message || DEPLOY_QUEUED_MESSAGE;
+}
+
+function joinMessages(...messages) {
+  return messages.filter(Boolean).join('\n');
 }
 
 function describePullErrors(failures) {
@@ -120,7 +135,7 @@ async function runPool(items, size, work) {
 export function createUpdateChecker({
   listContainers,
   listAllContainers = listContainers,
-  readRegistryImageIds,
+  readImageOrigins,
   readConfiguredImage,
   pullImage,
   deploy,
@@ -139,12 +154,18 @@ export function createUpdateChecker({
   const deploySemaphore = new Semaphore(deployLimit);
   const deploysInFlight = new Map();
 
-  function record(key, at, result, message = '', deployImageIds = []) {
+  function record(
+    key,
+    at,
+    result,
+    {message = '', deployImageIds = [], checkedImageIds} = {},
+  ) {
     return writeRecord(key, {
       checkedAt: new Date(at).toISOString(),
       result,
       message,
       deployImageIds,
+      ...(checkedImageIds && {checkedImageIds}),
     });
   }
 
@@ -213,17 +234,18 @@ export function createUpdateChecker({
     const isDeployPending =
       resource.isDeployCheck === true &&
       newerImageIds.every(id => resource.deployImageIds.includes(id));
-    if (isOutdated && isDeployPending) {
-      return record(
-        resource.key,
-        at,
-        CheckResult.OUTDATED,
-        DEPLOY_PENDING_MESSAGE,
-      );
-    }
     const pullErrors = describePullErrors(
       uniqBy(failures, ({reference}) => reference),
     );
+    const checkedImageIds = uniq(
+      candidates.flatMap(candidate => candidate.imageIds),
+    );
+    if (isOutdated && isDeployPending) {
+      return record(resource.key, at, CheckResult.OUTDATED, {
+        message: joinMessages(DEPLOY_PENDING_MESSAGE, pullErrors),
+        checkedImageIds,
+      });
+    }
     if (isOutdated) {
       let result = CheckResult.DEPLOY_QUEUED;
       let message;
@@ -233,18 +255,20 @@ export function createUpdateChecker({
         result = CheckResult.ERROR;
         message = `Newer image found, but the deploy failed: ${error.message}`;
       }
-      return record(
-        resource.key,
-        at,
-        result,
-        [message, pullErrors].filter(Boolean).join('\n'),
-        result === CheckResult.DEPLOY_QUEUED ? uniq(newerImageIds) : [],
-      );
+      return record(resource.key, at, result, {
+        message: joinMessages(message, pullErrors),
+        deployImageIds:
+          result === CheckResult.DEPLOY_QUEUED ? uniq(newerImageIds) : [],
+        checkedImageIds,
+      });
     }
     if (failures.length > 0) {
-      return record(resource.key, at, CheckResult.ERROR, pullErrors);
+      return record(resource.key, at, CheckResult.ERROR, {
+        message: pullErrors,
+        checkedImageIds,
+      });
     }
-    return record(resource.key, at, CheckResult.UP_TO_DATE);
+    return record(resource.key, at, CheckResult.UP_TO_DATE, {checkedImageIds});
   }
 
   async function checkResources(resources, at) {
@@ -315,24 +339,29 @@ export function createUpdateChecker({
   }
 
   async function checkOne(key, at) {
-    const [containers, registryImageIds, resources] = await Promise.all([
+    const [containers, imageOrigins, resources, records] = await Promise.all([
       listContainers(),
-      readRegistryImageIds(),
+      readImageOrigins(),
       readResources(),
+      readRecords(),
     ]);
     const resource = collectResources(containers).find(
       item => item.key === key,
     );
     if (!resource) {
-      return record(key, at, CheckResult.ERROR, NOT_RUNNING_MESSAGE);
+      return record(key, at, CheckResult.ERROR, {
+        message: NOT_RUNNING_MESSAGE,
+      });
     }
-    const services = selectCheckedServices(
-      resource,
-      resources[key],
-      registryImageIds,
-    );
+    const services = selectCheckedServices(resource, {
+      setting: resources[key],
+      imageOrigins,
+      record: records[key],
+    });
     if (services.length === 0) {
-      return record(key, at, CheckResult.ERROR, NOTHING_TO_CHECK_MESSAGE);
+      return record(key, at, CheckResult.ERROR, {
+        message: NOTHING_TO_CHECK_MESSAGE,
+      });
     }
     return checkResources([{...resource, services}], at);
   }
@@ -344,16 +373,16 @@ export function createUpdateChecker({
 
     async runScheduled() {
       const at = now();
-      const [containers, registryImageIds, saved, records] = await Promise.all([
+      const [containers, imageOrigins, saved, records] = await Promise.all([
         listContainers(),
-        readRegistryImageIds(),
+        readImageOrigins(),
         readResources(),
         readRecords(),
       ]);
       const resources = await settleOnlyServices(saved);
       const due = selectDueResources({
         containers,
-        registryImageIds,
+        imageOrigins,
         resources,
         records,
         now: at,
@@ -373,9 +402,9 @@ export function createUpdateChecker({
       const done = checkOne(key, now())
         .catch(error => {
           onError(error);
-          return record(key, now(), CheckResult.ERROR, error.message).catch(
-            onError,
-          );
+          return record(key, now(), CheckResult.ERROR, {
+            message: error.message,
+          }).catch(onError);
         })
         .finally(() => checkingKeys.delete(key));
       return {isStarted: true, done};

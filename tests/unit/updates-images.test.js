@@ -3,9 +3,10 @@ import {delay} from 'es-toolkit';
 import {describe, expect, it} from 'vitest';
 import {
   createImagePuller,
+  ImageOrigin,
   isBuiltByCoolify,
-  isBuiltLocally,
-  listRegistryImageIds,
+  listImageOrigins,
+  toImageOrigin,
 } from '../../src/features/updates/images.js';
 
 function createFakeDocker({events = {}, waitMs = 5} = {}) {
@@ -58,27 +59,29 @@ function createFakeDocker({events = {}, waitMs = 5} = {}) {
   };
 }
 
-describe('isBuiltLocally', () => {
-  it('locks a tagged image without a registry digest', () => {
-    expect(isBuiltLocally({RepoTags: ['app:latest'], RepoDigests: []})).toBe(
-      true,
-    );
+describe('toImageOrigin', () => {
+  it('tells a pulled image from a local build', () => {
     expect(
-      isBuiltLocally({
-        RepoTags: ['nginx:1'],
-        RepoDigests: ['nginx@sha256:abc'],
-      }),
-    ).toBe(false);
+      toImageOrigin({RepoTags: ['nginx:1'], RepoDigests: ['nginx@sha256:1']}),
+    ).toBe(ImageOrigin.REGISTRY);
+    expect(toImageOrigin({RepoTags: [], RepoDigests: ['nginx@sha256:1']})).toBe(
+      ImageOrigin.REGISTRY,
+    );
+    expect(toImageOrigin({RepoTags: ['app:latest'], RepoDigests: []})).toBe(
+      ImageOrigin.LOCAL,
+    );
   });
 
-  it('leaves an image open once a pull moved its tag away', () => {
-    expect(isBuiltLocally({RepoTags: [], RepoDigests: []})).toBe(false);
-    expect(isBuiltLocally({})).toBe(false);
+  it('leaves an image without a tag or a digest unknown', () => {
+    expect(toImageOrigin({RepoTags: [], RepoDigests: []})).toBe(
+      ImageOrigin.UNKNOWN,
+    );
+    expect(toImageOrigin({})).toBe(ImageOrigin.UNKNOWN);
   });
 });
 
-describe('listRegistryImageIds', () => {
-  it('lists every image that is not built locally', async () => {
+describe('listImageOrigins', () => {
+  it('maps every image to its origin', async () => {
     const docker = {
       listImages: async () => [
         {
@@ -90,8 +93,12 @@ describe('listRegistryImageIds', () => {
         {Id: 'sha256:local', RepoTags: ['app:latest'], RepoDigests: []},
       ],
     };
-    expect(await listRegistryImageIds(docker)).toEqual(
-      new Set(['sha256:pulled', 'sha256:moved']),
+    expect(await listImageOrigins(docker)).toEqual(
+      new Map([
+        ['sha256:pulled', ImageOrigin.REGISTRY],
+        ['sha256:moved', ImageOrigin.UNKNOWN],
+        ['sha256:local', ImageOrigin.LOCAL],
+      ]),
     );
   });
 });

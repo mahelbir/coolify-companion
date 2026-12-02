@@ -4,6 +4,7 @@ import {buildApp} from '../../src/build.js';
 import {cookieNames} from '../setup/cookie-names.js';
 import {config} from '../../src/config/index.js';
 import {configureViewEnvironment} from '../../src/plugins/view.js';
+import {ImageOrigin} from '../../src/features/updates/images.js';
 import {
   buildUpdateRows,
   UPDATE_FILTERS,
@@ -125,7 +126,10 @@ describe('list view', () => {
     ];
     const rows = buildUpdateRows({
       containers,
-      registryImageIds: new Set(['sha256:web', 'sha256:pg']),
+      imageOrigins: new Map([
+        ['sha256:web', ImageOrigin.REGISTRY],
+        ['sha256:pg', ImageOrigin.REGISTRY],
+      ]),
       resources: {
         p1: {isEnabled: true, interval: '6h', excludedServices: ['db']},
       },

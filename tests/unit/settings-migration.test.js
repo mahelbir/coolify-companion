@@ -34,6 +34,7 @@ describe('moving per-service state', () => {
         result: 'up-to-date',
         message: '',
         deployImageIds: [],
+        checkedImageIds: [],
       },
     });
   });

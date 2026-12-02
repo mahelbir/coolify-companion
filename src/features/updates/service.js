@@ -17,11 +17,7 @@ import {
   PULL_LIMIT,
   withConfiguredImages,
 } from './checker.js';
-import {
-  createImagePuller,
-  isBuiltLocally,
-  listRegistryImageIds,
-} from './images.js';
+import {createImagePuller, listImageOrigins, toImageOrigin} from './images.js';
 import {readDockerConfig} from './registry-auth.js';
 import {buildUpdateRows} from './rows.js';
 
@@ -54,7 +50,7 @@ async function readRecords() {
 export const updateChecker = createUpdateChecker({
   listContainers: listUpdateContainers,
   listAllContainers: () => listCoolifyContainers({isAll: true}),
-  readRegistryImageIds: () => listRegistryImageIds(docker),
+  readImageOrigins: () => listImageOrigins(docker),
   readConfiguredImage,
   pullImage: reference => puller.pull(reference),
   deploy,
@@ -69,18 +65,18 @@ export const updateChecker = createUpdateChecker({
   onError: error => logger.error({err: error}, 'Update check failed'),
 });
 
-async function inspectRegistryImageIds(imageIds) {
-  const registryIds = await Promise.all(
-    uniq(imageIds).map(async id => {
-      try {
-        const image = await docker.getImage(id).inspect();
-        return isBuiltLocally(image) ? [] : [id];
-      } catch {
-        return [];
-      }
-    }),
+async function inspectImageOrigins(imageIds) {
+  const images = await Promise.all(
+    uniq(imageIds).map(id =>
+      docker
+        .getImage(id)
+        .inspect()
+        .catch(() => null),
+    ),
   );
-  return new Set(registryIds.flat());
+  return new Map(
+    images.filter(Boolean).map(image => [image.Id, toImageOrigin(image)]),
+  );
 }
 
 async function readContainers() {
@@ -104,16 +100,16 @@ export async function loadUpdateRows({key = null} = {}) {
     ]);
   const containers =
     key === null ? all : all.filter(container => container.project === key);
-  let registryImageIds = new Set();
+  let imageOrigins = new Map();
   if (containers.length > 0) {
-    registryImageIds =
+    imageOrigins =
       key === null
-        ? await listRegistryImageIds(docker).catch(() => new Set())
-        : await inspectRegistryImageIds(containers.map(item => item.imageId));
+        ? await listImageOrigins(docker).catch(() => new Map())
+        : await inspectImageOrigins(containers.map(item => item.imageId));
   }
   const rows = buildUpdateRows({
     containers,
-    registryImageIds,
+    imageOrigins,
     resources,
     records,
     links,

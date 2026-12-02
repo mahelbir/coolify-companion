@@ -6,10 +6,19 @@ import {findRegistryAuth} from './registry-auth.js';
 export const PULL_TIMEOUT_MS = 30 * 60 * 1000;
 const COMPOSE_IMAGE_SEPARATOR = '-';
 
-export function isBuiltLocally(image) {
-  return (
-    (image.RepoTags ?? []).length > 0 && (image.RepoDigests ?? []).length === 0
-  );
+export const ImageOrigin = Object.freeze({
+  REGISTRY: 'registry',
+  LOCAL: 'local',
+  UNKNOWN: 'unknown',
+});
+
+export function toImageOrigin(image) {
+  if ((image.RepoDigests ?? []).length > 0) {
+    return ImageOrigin.REGISTRY;
+  }
+  return (image.RepoTags ?? []).length > 0
+    ? ImageOrigin.LOCAL
+    : ImageOrigin.UNKNOWN;
 }
 
 export function isBuiltByCoolify(reference, project) {
@@ -23,11 +32,9 @@ export function isBuiltByCoolify(reference, project) {
   );
 }
 
-export async function listRegistryImageIds(docker) {
+export async function listImageOrigins(docker) {
   const images = await docker.listImages();
-  return new Set(
-    images.filter(image => !isBuiltLocally(image)).map(image => image.Id),
-  );
+  return new Map(images.map(image => [image.Id, toImageOrigin(image)]));
 }
 
 function followPull(docker, stream) {

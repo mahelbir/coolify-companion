@@ -5,6 +5,7 @@ import {
   toRowId,
   UPDATE_FILTERS,
 } from '../../src/features/updates/rows.js';
+import {ImageOrigin} from '../../src/features/updates/images.js';
 import {CheckResult} from '../../src/features/updates/state-schema.js';
 
 function makeContainer(
@@ -36,12 +37,17 @@ const containers = [
   makeContainer('p3', 'db'),
 ];
 
-const registryImageIds = new Set(['sha256:web', 'sha256:migrate', 'sha256:db']);
+const imageOrigins = new Map([
+  ['sha256:web', ImageOrigin.REGISTRY],
+  ['sha256:migrate', ImageOrigin.REGISTRY],
+  ['sha256:db', ImageOrigin.REGISTRY],
+  ['sha256:built', ImageOrigin.LOCAL],
+]);
 
 function build(overrides = {}) {
   return buildUpdateRows({
     containers,
-    registryImageIds,
+    imageOrigins,
     resources: {
       p1: {isEnabled: true, interval: '6h', excludedServices: ['db']},
       p2: {isEnabled: true, interval: '1d'},
@@ -138,6 +144,26 @@ describe('buildUpdateRows', () => {
       isEnabled: false,
       status: {label: 'Built locally'},
     });
+  });
+
+  it('opens an untagged image only when the last check saw it', () => {
+    const untagged = new Map([
+      ...imageOrigins,
+      ['sha256:built', ImageOrigin.UNKNOWN],
+    ]);
+    const buildWithRecord = checkedImageIds =>
+      build({
+        imageOrigins: untagged,
+        records: {
+          p2: {
+            checkedAt: '2026-01-01T00:00:00.000Z',
+            result: CheckResult.OUTDATED,
+            checkedImageIds,
+          },
+        },
+      })[1];
+    expect(buildWithRecord(['sha256:built']).isLocked).toBe(false);
+    expect(buildWithRecord([]).isLocked).toBe(true);
   });
 
   it('defaults the interval and leaves out a missing link', () => {

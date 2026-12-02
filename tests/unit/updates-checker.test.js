@@ -7,6 +7,7 @@ import {
   selectDueResources,
   withConfiguredImages,
 } from '../../src/features/updates/checker.js';
+import {ImageOrigin} from '../../src/features/updates/images.js';
 import {CheckResult} from '../../src/features/updates/state-schema.js';
 
 const NOW = Date.parse('2026-01-02T00:00:00Z');
@@ -39,11 +40,17 @@ function queuedRecord(deployImageIds) {
   };
 }
 
-function registryIdsFor(containers, lockedKeys = []) {
-  return new Set(
-    containers
-      .filter(container => !lockedKeys.includes(container.key))
-      .map(container => container.imageId),
+function originsFor(containers, {lockedKeys = [], unknownKeys = []} = {}) {
+  return new Map(
+    containers.map(container => {
+      if (lockedKeys.includes(container.key)) {
+        return [container.imageId, ImageOrigin.LOCAL];
+      }
+      if (unknownKeys.includes(container.key)) {
+        return [container.imageId, ImageOrigin.UNKNOWN];
+      }
+      return [container.imageId, ImageOrigin.REGISTRY];
+    }),
   );
 }
 
@@ -60,6 +67,7 @@ function createHarness({
   containers,
   allContainers = containers,
   lockedKeys = [],
+  unknownKeys = [],
   resources = enableAll(containers),
   records = {},
   latestIds = {},
@@ -78,7 +86,8 @@ function createHarness({
   const checker = createUpdateChecker({
     listContainers: async () => containers,
     listAllContainers: async () => allContainers,
-    readRegistryImageIds: async () => registryIdsFor(containers, lockedKeys),
+    readImageOrigins: async () =>
+      originsFor(containers, {lockedKeys, unknownKeys}),
     readConfiguredImage: async id =>
       containers.find(container => container.id === id)?.image,
     pullImage: async reference => {
@@ -151,7 +160,7 @@ describe('selectDueResources', () => {
     resources.p4.isEnabled = false;
     const due = selectDueResources({
       containers,
-      registryImageIds: registryIdsFor(containers, ['p3/built']),
+      imageOrigins: originsFor(containers, {lockedKeys: ['p3/built']}),
       resources,
       records: {
         p2: {
@@ -175,7 +184,7 @@ describe('selectDueResources', () => {
     resources.p2.excludedServices = ['app'];
     const due = selectDueResources({
       containers,
-      registryImageIds: registryIdsFor(containers),
+      imageOrigins: originsFor(containers),
       resources,
       records: {},
       now: NOW,
@@ -193,7 +202,7 @@ describe('selectDueResources', () => {
     ];
     const due = selectDueResources({
       containers: previews,
-      registryImageIds: registryIdsFor(previews),
+      imageOrigins: originsFor(previews),
       resources: enableAll(previews),
       records: {},
       now: NOW,
@@ -482,6 +491,54 @@ describe('createUpdateChecker', () => {
       result: CheckResult.DEPLOY_QUEUED,
       deployImageIds: ['sha256:v3', 'sha256:v2'],
     });
+  });
+
+  it('shows the failed pulls next to a pending deploy', async () => {
+    const containers = [
+      makeContainer('p1', 'web', {image: 'web:1'}),
+      makeContainer('p1', 'cache', {image: 'redis:7'}),
+    ];
+    const harness = createHarness({
+      containers,
+      records: {p1: queuedRecord(['sha256:new'])},
+      latestIds: {'web:1': 'sha256:new'},
+      failPulls: ['redis:7'],
+    });
+    await harness.checker.runScheduled();
+    expect(harness.written.p1.result).toBe(CheckResult.OUTDATED);
+    expect(harness.written.p1.message).toMatch(
+      /has not started the newer image[\s\S]*pull failed: redis:7/,
+    );
+  });
+
+  it('keeps checking an untagged image only when the last check saw it', async () => {
+    const containers = [
+      makeContainer('p1', 'web', {image: 'web:1'}),
+      makeContainer('p2', 'app', {image: 'app:1'}),
+    ];
+    const outdated = checkedImageIds => ({
+      checkedAt: new Date(NOW - 2 * 60 * 60 * 1000).toISOString(),
+      result: CheckResult.OUTDATED,
+      checkedImageIds,
+    });
+    const options = {
+      containers,
+      unknownKeys: ['p1/web', 'p2/app'],
+      records: {p1: outdated(['sha256:old-web:1']), p2: outdated([])},
+      latestIds: {'web:1': 'sha256:new'},
+    };
+    const harness = createHarness(options);
+    expect(await harness.checker.runScheduled()).toBe(1);
+    expect(harness.pulls).toEqual(['web:1']);
+    expect(harness.deploys).toEqual(['p1']);
+    expect(harness.written.p1.checkedImageIds).toEqual(['sha256:old-web:1']);
+
+    const manual = createHarness(options);
+    await manual.checker.checkNow('p1').done;
+    await manual.checker.checkNow('p2').done;
+    expect(manual.deploys).toEqual(['p1']);
+    expect(manual.written.p2.message).toMatch(/No image of this resource/);
+    expect(manual.written.p2).not.toHaveProperty('checkedImageIds');
   });
 
   it('keeps pulls and deploys within their limits', async () => {
