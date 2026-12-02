@@ -66,6 +66,11 @@ describe('toSafeNextPath', () => {
     ['/\\evil.example', '/'],
     ['https://evil.example', '/'],
     [undefined, '/'],
+    ['/backups?q=şifre', '/backups?q=%C5%9Fifre'],
+    ['/yedek/İş', '/yedek/%C4%B0%C5%9F'],
+    ['/backups?q=%C5%9Fifre', '/backups?q=%C5%9Fifre'],
+    ['/.//evil.example', '/'],
+    ['/\t/evil.example/settings', '/'],
   ])('turns %s into %s', (next, expected) => {
     expect(toSafeNextPath(next)).toBe(expected);
   });

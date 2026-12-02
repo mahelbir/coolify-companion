@@ -120,6 +120,12 @@ describe('with a password', () => {
     expect(page.body).not.toContain('Login is off');
   });
 
+  it('returns to a page whose address has non-Latin letters', async () => {
+    const response = await logIn(PASSWORD, {next: '/backups?q=şifre'});
+    expect(response.statusCode).toBe(302);
+    expect(response.headers.location).toBe('/backups?q=%C5%9Fifre');
+  });
+
   it('never redirects to another site after login', async () => {
     const response = await logIn(PASSWORD, {next: '//evil.example'});
     expect(response.headers.location).toBe('/');
