@@ -1,14 +1,15 @@
 import {groupBy, Semaphore, uniq, uniqBy} from 'es-toolkit';
 import {describeTokenCheck} from '../../lib/coolify.js';
 import {groupResources} from '../../lib/docker.js';
-import {ImageOrigin, isBuiltByCoolify} from './images.js';
+import {hasDigest, ImageOrigin, isBuiltByCoolify} from './images.js';
 import {isDue} from './schedule.js';
 import {isServiceExcluded} from './settings-schema.js';
 import {CheckResult} from './state-schema.js';
 
-export const PULL_LIMIT = 2;
+export const REGISTRY_LIMIT = 4;
 export const DEPLOY_LIMIT = 3;
 const DEPLOY_QUEUED_MESSAGE = 'Deploy queued.';
+const NEWER_IMAGE_MESSAGE = 'Newer image found.';
 const DEPLOY_PENDING_MESSAGE =
   'The redeploy has not started the newer image yet. A later check redeploys again.';
 const NOT_RUNNING_MESSAGE = 'The resource is not running.';
@@ -47,12 +48,19 @@ export function collectResources(containers) {
   }));
 }
 
+function wasCheckedBefore(record, imageId) {
+  if (!record) {
+    return false;
+  }
+  return record.checkedImageIds?.includes(imageId) ?? true;
+}
+
 export function isLockedContainer(container, {imageOrigins, record}) {
   const origin = imageOrigins.get(container.imageId);
   const isRegistryImage =
     origin === ImageOrigin.REGISTRY ||
     (origin === ImageOrigin.UNKNOWN &&
-      (record?.checkedImageIds ?? []).includes(container.imageId));
+      wasCheckedBefore(record, container.imageId));
   return (
     !isRegistryImage || isBuiltByCoolify(container.image, container.project)
   );
@@ -96,7 +104,7 @@ export function selectDueResources({
             ...resource,
             services,
             isDeployCheck,
-            deployImageIds: record?.deployImageIds ?? [],
+            deployDigests: record?.deployDigests ?? [],
           },
         ]
       : [];
@@ -111,11 +119,9 @@ function joinMessages(...messages) {
   return messages.filter(Boolean).join('\n');
 }
 
-function describePullErrors(failures) {
+function describeFailures(failures) {
   return failures
-    .map(({reference, message}) =>
-      failures.length > 1 ? `${reference}: ${message}` : message,
-    )
+    .map(({reference, message}) => `${reference}: ${message}`)
     .join('\n');
 }
 
@@ -136,7 +142,9 @@ export function createUpdateChecker({
   listContainers,
   listAllContainers = listContainers,
   readImageOrigins,
+  readImageDigests,
   readConfiguredImage,
+  readRegistryDigest,
   pullImage,
   deploy,
   verifyToken,
@@ -146,7 +154,7 @@ export function createUpdateChecker({
   writeRecord,
   writeTokenError,
   now = Date.now,
-  pullLimit = PULL_LIMIT,
+  registryLimit = REGISTRY_LIMIT,
   deployLimit = DEPLOY_LIMIT,
   onError = () => {},
 }) {
@@ -158,13 +166,13 @@ export function createUpdateChecker({
     key,
     at,
     result,
-    {message = '', deployImageIds = [], checkedImageIds} = {},
+    {message = '', deployDigests = [], checkedImageIds} = {},
   ) {
     return writeRecord(key, {
       checkedAt: new Date(at).toISOString(),
       result,
       message,
-      deployImageIds,
+      deployDigests,
       ...(checkedImageIds && {checkedImageIds}),
     });
   }
@@ -203,14 +211,28 @@ export function createUpdateChecker({
     }
   }
 
-  async function pullLatest(candidates) {
+  async function readRunningDigests(service) {
+    try {
+      return {
+        runningRepoDigests: await Promise.all(
+          service.imageIds.map(imageId => readImageDigests(imageId)),
+        ),
+      };
+    } catch (error) {
+      return {runningError: error.message};
+    }
+  }
+
+  async function readLatestDigests(candidates) {
     const outcomes = new Map();
     await runPool(
       Object.entries(groupBy(candidates, candidate => candidate.reference)),
-      pullLimit,
+      registryLimit,
       async ([reference]) => {
         try {
-          outcomes.set(reference, {latestId: await pullImage(reference)});
+          outcomes.set(reference, {
+            latestDigest: await readRegistryDigest(reference),
+          });
         } catch (error) {
           outcomes.set(reference, {error: error.message});
         }
@@ -219,34 +241,79 @@ export function createUpdateChecker({
     return outcomes;
   }
 
-  async function settleResource(resource, candidates, outcomes, at) {
+  function createRunPuller() {
+    const pulls = new Map();
+    return reference => {
+      if (!pulls.has(reference)) {
+        pulls.set(
+          reference,
+          pullImage(reference).then(
+            pulledId => ({reference, pulledId}),
+            error => ({reference, message: error.message}),
+          ),
+        );
+      }
+      return pulls.get(reference);
+    };
+  }
+
+  async function settleResource(resource, candidates, {outcomes, at, pull}) {
     const failures = [];
-    const newerImageIds = [];
+    const newerImages = [];
     for (const candidate of candidates) {
-      const outcome = outcomes.get(candidate.reference);
-      if (outcome.error !== undefined) {
-        failures.push({reference: candidate.reference, message: outcome.error});
-      } else if (candidate.imageIds.some(id => id !== outcome.latestId)) {
-        newerImageIds.push(outcome.latestId);
+      const {latestDigest, error} = outcomes.get(candidate.reference);
+      const failure = error ?? candidate.runningError;
+      if (failure !== undefined) {
+        failures.push({reference: candidate.reference, message: failure});
+      } else if (
+        candidate.runningRepoDigests.some(
+          repoDigests => !hasDigest(repoDigests, latestDigest),
+        )
+      ) {
+        newerImages.push({
+          reference: candidate.reference,
+          digest: latestDigest,
+          imageIds: candidate.imageIds,
+        });
       }
     }
-    const isOutdated = newerImageIds.length > 0;
     const isDeployPending =
       resource.isDeployCheck === true &&
-      newerImageIds.every(id => resource.deployImageIds.includes(id));
-    const pullErrors = describePullErrors(
+      newerImages.length > 0 &&
+      newerImages.every(({digest}) => resource.deployDigests.includes(digest));
+    const failureMessage = describeFailures(
       uniqBy(failures, ({reference}) => reference),
     );
     const checkedImageIds = uniq(
       candidates.flatMap(candidate => candidate.imageIds),
     );
-    if (isOutdated && isDeployPending) {
+    if (isDeployPending) {
       return record(resource.key, at, CheckResult.OUTDATED, {
-        message: joinMessages(DEPLOY_PENDING_MESSAGE, pullErrors),
+        message: joinMessages(DEPLOY_PENDING_MESSAGE, failureMessage),
         checkedImageIds,
       });
     }
-    if (isOutdated) {
+    const pulls = await Promise.all(
+      uniq(newerImages.map(({reference}) => reference)).map(pull),
+    );
+    const pullFailures = pulls.filter(({message}) => message !== undefined);
+    if (pullFailures.length > 0) {
+      return record(resource.key, at, CheckResult.ERROR, {
+        message: joinMessages(
+          NEWER_IMAGE_MESSAGE,
+          describeFailures(pullFailures),
+          failureMessage,
+        ),
+        checkedImageIds,
+      });
+    }
+    const pulledIds = new Map(
+      pulls.map(({reference, pulledId}) => [reference, pulledId]),
+    );
+    const deployedImages = newerImages.filter(({reference, imageIds}) =>
+      imageIds.some(id => id !== pulledIds.get(reference)),
+    );
+    if (deployedImages.length > 0) {
       let result = CheckResult.DEPLOY_QUEUED;
       let message;
       try {
@@ -256,15 +323,17 @@ export function createUpdateChecker({
         message = `Newer image found, but the deploy failed: ${error.message}`;
       }
       return record(resource.key, at, result, {
-        message: joinMessages(message, pullErrors),
-        deployImageIds:
-          result === CheckResult.DEPLOY_QUEUED ? uniq(newerImageIds) : [],
+        message: joinMessages(message, failureMessage),
+        deployDigests:
+          result === CheckResult.DEPLOY_QUEUED
+            ? uniq(deployedImages.map(({digest}) => digest))
+            : [],
         checkedImageIds,
       });
     }
     if (failures.length > 0) {
       return record(resource.key, at, CheckResult.ERROR, {
-        message: pullErrors,
+        message: failureMessage,
         checkedImageIds,
       });
     }
@@ -287,18 +356,30 @@ export function createUpdateChecker({
       }
       const candidates = await Promise.all(
         resources.flatMap(resource =>
-          resource.services.map(async service => ({
-            ...service,
-            resourceKey: resource.key,
-            reference: await resolveReference(service),
-          })),
+          resource.services.map(async service => {
+            const [running, reference] = await Promise.all([
+              readRunningDigests(service),
+              resolveReference(service),
+            ]);
+            return {
+              ...service,
+              ...running,
+              resourceKey: resource.key,
+              reference,
+            };
+          }),
         ),
       );
-      const outcomes = await pullLatest(candidates);
+      const outcomes = await readLatestDigests(candidates);
       const byResource = groupBy(candidates, ({resourceKey}) => resourceKey);
+      const pull = createRunPuller();
       await Promise.all(
         resources.map(resource =>
-          settleResource(resource, byResource[resource.key], outcomes, at),
+          settleResource(resource, byResource[resource.key], {
+            outcomes,
+            at,
+            pull,
+          }),
         ),
       );
     } finally {
@@ -338,10 +419,14 @@ export function createUpdateChecker({
     };
   }
 
+  async function listContainersWithOrigins() {
+    const containers = await listContainers();
+    return {containers, imageOrigins: await readImageOrigins(containers)};
+  }
+
   async function checkOne(key, at) {
-    const [containers, imageOrigins, resources, records] = await Promise.all([
-      listContainers(),
-      readImageOrigins(),
+    const [{containers, imageOrigins}, resources, records] = await Promise.all([
+      listContainersWithOrigins(),
       readResources(),
       readRecords(),
     ]);
@@ -373,9 +458,8 @@ export function createUpdateChecker({
 
     async runScheduled() {
       const at = now();
-      const [containers, imageOrigins, saved, records] = await Promise.all([
-        listContainers(),
-        readImageOrigins(),
+      const [{containers, imageOrigins}, saved, records] = await Promise.all([
+        listContainersWithOrigins(),
         readResources(),
         readRecords(),
       ]);

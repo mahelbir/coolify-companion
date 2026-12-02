@@ -33,8 +33,7 @@ describe('moving per-service state', () => {
         checkedAt: '2026-01-02T00:00:00.000Z',
         result: 'up-to-date',
         message: '',
-        deployImageIds: [],
-        checkedImageIds: [],
+        deployDigests: [],
       },
     });
   });

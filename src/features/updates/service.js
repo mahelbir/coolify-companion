@@ -12,12 +12,15 @@ import {
   settings,
   state,
 } from '../../lib/settings.js';
+import {createUpdateChecker, withConfiguredImages} from './checker.js';
 import {
-  createUpdateChecker,
+  createImagePuller,
+  listImageOrigins,
   PULL_LIMIT,
-  withConfiguredImages,
-} from './checker.js';
-import {createImagePuller, listImageOrigins, toImageOrigin} from './images.js';
+  readRegistryDigest,
+  resolveImageOrigins,
+  toImageOrigin,
+} from './images.js';
 import {readDockerConfig} from './registry-auth.js';
 import {buildUpdateRows} from './rows.js';
 
@@ -50,8 +53,12 @@ async function readRecords() {
 export const updateChecker = createUpdateChecker({
   listContainers: listUpdateContainers,
   listAllContainers: () => listCoolifyContainers({isAll: true}),
-  readImageOrigins: () => listImageOrigins(docker),
+  readImageOrigins: containers => readImageOrigins(containers),
+  readImageDigests: async imageId =>
+    (await inspectImage(imageId)).RepoDigests ?? [],
   readConfiguredImage,
+  readRegistryDigest: reference =>
+    readRegistryDigest({docker, readDockerConfig}, reference),
   pullImage: reference => puller.pull(reference),
   deploy,
   verifyToken: () => verifyToken(),
@@ -65,18 +72,24 @@ export const updateChecker = createUpdateChecker({
   onError: error => logger.error({err: error}, 'Update check failed'),
 });
 
+function inspectImage(reference) {
+  return docker.getImage(reference).inspect();
+}
+
 async function inspectImageOrigins(imageIds) {
   const images = await Promise.all(
-    uniq(imageIds).map(id =>
-      docker
-        .getImage(id)
-        .inspect()
-        .catch(() => null),
-    ),
+    uniq(imageIds).map(id => inspectImage(id).catch(() => null)),
   );
   return new Map(
     images.filter(Boolean).map(image => [image.Id, toImageOrigin(image)]),
   );
+}
+
+async function readImageOrigins(containers, {isFullList = true} = {}) {
+  const imageOrigins = isFullList
+    ? await listImageOrigins(docker)
+    : await inspectImageOrigins(containers.map(container => container.imageId));
+  return resolveImageOrigins({imageOrigins, containers, inspectImage});
 }
 
 async function readContainers() {
@@ -102,10 +115,9 @@ export async function loadUpdateRows({key = null} = {}) {
     key === null ? all : all.filter(container => container.project === key);
   let imageOrigins = new Map();
   if (containers.length > 0) {
-    imageOrigins =
-      key === null
-        ? await listImageOrigins(docker).catch(() => new Map())
-        : await inspectImageOrigins(containers.map(item => item.imageId));
+    imageOrigins = await readImageOrigins(containers, {
+      isFullList: key === null,
+    }).catch(() => new Map());
   }
   const rows = buildUpdateRows({
     containers,

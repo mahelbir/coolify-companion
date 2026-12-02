@@ -164,6 +164,8 @@ describe('buildUpdateRows', () => {
       })[1];
     expect(buildWithRecord(['sha256:built']).isLocked).toBe(false);
     expect(buildWithRecord([]).isLocked).toBe(true);
+    expect(buildWithRecord(undefined).isLocked).toBe(false);
+    expect(build({imageOrigins: untagged, records: {}})[1].isLocked).toBe(true);
   });
 
   it('defaults the interval and leaves out a missing link', () => {

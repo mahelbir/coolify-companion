@@ -3,7 +3,9 @@ import {describe, expect, it} from 'vitest';
 import {
   collectResources,
   createUpdateChecker,
+  DEPLOY_LIMIT,
   isPreviewContainer,
+  REGISTRY_LIMIT,
   selectDueResources,
   withConfiguredImages,
 } from '../../src/features/updates/checker.js';
@@ -32,11 +34,11 @@ function makeContainer(
   };
 }
 
-function queuedRecord(deployImageIds) {
+function queuedRecord(deployDigests) {
   return {
     checkedAt: new Date(NOW - 11 * 60 * 1000).toISOString(),
     result: CheckResult.DEPLOY_QUEUED,
-    deployImageIds,
+    deployDigests,
   };
 }
 
@@ -70,9 +72,12 @@ function createHarness({
   unknownKeys = [],
   resources = enableAll(containers),
   records = {},
-  latestIds = {},
+  latestDigests = {},
   tokenCheck = {isValid: true, status: 400},
+  failReads = [],
+  failInspects = [],
   failPulls = [],
+  pulledIds = {},
   failDeploys = [],
   waitMs = 0,
   recordWaitMs = 0,
@@ -80,29 +85,52 @@ function createHarness({
   const written = {};
   const checkingWhileWritten = {};
   const tokenErrors = [];
+  const reads = [];
   const pulls = [];
   const deploys = [];
-  const active = {pulls: 0, deploys: 0, maxPulls: 0, maxDeploys: 0};
+  const steps = [];
+  const active = {reads: 0, deploys: 0, maxReads: 0, maxDeploys: 0};
+  const unknownImageIds = new Set(
+    containers
+      .filter(container => unknownKeys.includes(container.key))
+      .map(container => container.imageId),
+  );
   const checker = createUpdateChecker({
     listContainers: async () => containers,
     listAllContainers: async () => allContainers,
-    readImageOrigins: async () =>
-      originsFor(containers, {lockedKeys, unknownKeys}),
+    readImageOrigins: async listed =>
+      originsFor(listed, {lockedKeys, unknownKeys}),
+    readImageDigests: async imageId => {
+      if (failInspects.includes(imageId)) {
+        throw new Error(`no such image: ${imageId}`);
+      }
+      return unknownImageIds.has(imageId) ? [] : [`repo@${imageId}`];
+    },
     readConfiguredImage: async id =>
       containers.find(container => container.id === id)?.image,
+    readRegistryDigest: async reference => {
+      reads.push(reference);
+      active.reads += 1;
+      active.maxReads = Math.max(active.maxReads, active.reads);
+      await delay(waitMs);
+      active.reads -= 1;
+      if (failReads.includes(reference)) {
+        throw new Error('registry read failed');
+      }
+      return latestDigests[reference] ?? `sha256:old-${reference}`;
+    },
     pullImage: async reference => {
       pulls.push(reference);
-      active.pulls += 1;
-      active.maxPulls = Math.max(active.maxPulls, active.pulls);
+      steps.push(`pull ${reference}`);
       await delay(waitMs);
-      active.pulls -= 1;
       if (failPulls.includes(reference)) {
-        throw new Error(`pull failed: ${reference}`);
+        throw new Error('pull failed');
       }
-      return latestIds[reference] ?? `sha256:old-${reference}`;
+      return pulledIds[reference] ?? `sha256:pulled-${reference}`;
     },
     deploy: async uuid => {
       deploys.push(uuid);
+      steps.push(`deploy ${uuid}`);
       active.deploys += 1;
       active.maxDeploys = Math.max(active.maxDeploys, active.deploys);
       await delay(waitMs);
@@ -138,8 +166,10 @@ function createHarness({
     written,
     checkingWhileWritten,
     tokenErrors,
+    reads,
     pulls,
     deploys,
+    steps,
     active,
   };
 }
@@ -265,7 +295,7 @@ describe('isPreviewContainer', () => {
 });
 
 describe('createUpdateChecker', () => {
-  it('pulls each image once, records each resource and deploys the outdated ones', async () => {
+  it('reads each image digest once, records each resource and deploys the outdated ones', async () => {
     const containers = [
       makeContainer('p1', 'web', {image: 'shared:1'}),
       makeContainer('p1', 'worker', {image: 'worker:1'}),
@@ -274,16 +304,20 @@ describe('createUpdateChecker', () => {
     ];
     const harness = createHarness({
       containers,
-      latestIds: {'shared:1': 'sha256:new', 'worker:1': 'sha256:newer'},
+      latestDigests: {'shared:1': 'sha256:new', 'worker:1': 'sha256:newer'},
     });
     const count = await harness.checker.runScheduled();
     expect(count).toBe(3);
-    expect(harness.pulls.sort()).toEqual([
+    expect(harness.reads.sort()).toEqual([
       'postgres:17',
       'shared:1',
       'worker:1',
     ]);
+    expect(harness.pulls.sort()).toEqual(['shared:1', 'worker:1']);
     expect(harness.deploys.sort()).toEqual(['p1', 'p2']);
+    expect(harness.steps.indexOf('deploy p2')).toBeGreaterThan(
+      harness.steps.indexOf('pull shared:1'),
+    );
     expect(harness.written.p3).toMatchObject({
       result: CheckResult.UP_TO_DATE,
       checkedAt: new Date(NOW).toISOString(),
@@ -296,7 +330,7 @@ describe('createUpdateChecker', () => {
     expect(harness.checker.isChecking('p1')).toBe(false);
   });
 
-  it('never pulls a locked, excluded or disabled service', async () => {
+  it('never checks a locked, excluded or disabled service', async () => {
     const containers = [
       makeContainer('p1', 'built'),
       makeContainer('p1', 'db', {image: 'postgres:17'}),
@@ -310,7 +344,7 @@ describe('createUpdateChecker', () => {
       },
     });
     expect(await harness.checker.runScheduled()).toBe(0);
-    expect(harness.pulls).toEqual([]);
+    expect(harness.reads).toEqual([]);
     expect(harness.tokenErrors).toEqual([]);
   });
 
@@ -331,7 +365,7 @@ describe('createUpdateChecker', () => {
       resources,
     });
     await harness.checker.runScheduled();
-    expect(harness.pulls).toEqual(['web:1']);
+    expect(harness.reads).toEqual(['web:1']);
     expect(resources.p1).toMatchObject({
       excludedServices: ['db'],
       onlyServices: null,
@@ -368,7 +402,7 @@ describe('createUpdateChecker', () => {
       tokenCheck: {isValid: false, status: 401},
     });
     await harness.checker.runScheduled();
-    expect(harness.pulls).toEqual([]);
+    expect(harness.reads).toEqual([]);
     expect(harness.written).toEqual({});
     expect(harness.tokenErrors[0]).toMatchObject({
       message: 'Coolify rejected the API token.',
@@ -386,7 +420,7 @@ describe('createUpdateChecker', () => {
     );
   });
 
-  it('records pull and deploy failures per resource', async () => {
+  it('records registry and deploy failures per resource', async () => {
     const containers = [
       makeContainer('p1', 'web', {image: 'web:1'}),
       makeContainer('p1', 'cache', {image: 'redis:7'}),
@@ -394,34 +428,34 @@ describe('createUpdateChecker', () => {
     ];
     const harness = createHarness({
       containers,
-      failPulls: ['web:1', 'redis:7'],
+      failReads: ['web:1', 'redis:7'],
       failDeploys: ['p2'],
-      latestIds: {'app:1': 'sha256:new'},
+      latestDigests: {'app:1': 'sha256:new'},
     });
     await harness.checker.runScheduled();
     expect(harness.written.p1).toMatchObject({
       result: CheckResult.ERROR,
-      message: 'web:1: pull failed: web:1\nredis:7: pull failed: redis:7',
+      message: 'web:1: registry read failed\nredis:7: registry read failed',
     });
     expect(harness.written.p2.result).toBe(CheckResult.ERROR);
     expect(harness.written.p2.message).toMatch(/deploy failed: HTTP 500/);
   });
 
-  it('deploys a resource with a newer image even when another pull fails', async () => {
+  it('deploys a resource with a newer image even when another registry read fails', async () => {
     const containers = [
       makeContainer('p1', 'web', {image: 'web:1'}),
       makeContainer('p1', 'cache', {image: 'redis:7'}),
     ];
     const harness = createHarness({
       containers,
-      failPulls: ['redis:7'],
-      latestIds: {'web:1': 'sha256:new'},
+      failReads: ['redis:7'],
+      latestDigests: {'web:1': 'sha256:new'},
     });
     await harness.checker.runScheduled();
     expect(harness.deploys).toEqual(['p1']);
     expect(harness.written.p1).toMatchObject({
       result: CheckResult.DEPLOY_QUEUED,
-      message: 'p1 queued\npull failed: redis:7',
+      message: 'p1 queued\nredis:7: registry read failed',
     });
   });
 
@@ -434,16 +468,16 @@ describe('createUpdateChecker', () => {
     const harness = createHarness({
       containers,
       records: {p2: queuedRecord(['sha256:new'])},
-      latestIds: {'web:1': 'sha256:new'},
+      latestDigests: {'web:1': 'sha256:new'},
     });
     await harness.checker.runScheduled();
     expect(harness.written.p1).toMatchObject({
       result: CheckResult.DEPLOY_QUEUED,
-      deployImageIds: ['sha256:new'],
+      deployDigests: ['sha256:new'],
     });
     expect(harness.written.p2).toMatchObject({
       result: CheckResult.UP_TO_DATE,
-      deployImageIds: [],
+      deployDigests: [],
     });
   });
 
@@ -456,9 +490,10 @@ describe('createUpdateChecker', () => {
     const harness = createHarness({
       containers,
       records: {p1: queued, p2: queued},
-      latestIds: {'web:1': 'sha256:new'},
+      latestDigests: {'web:1': 'sha256:new'},
     });
     expect(await harness.checker.runScheduled()).toBe(2);
+    expect(harness.pulls).toEqual([]);
     expect(harness.deploys).toEqual([]);
     expect(harness.written.p1).toMatchObject({
       result: CheckResult.OUTDATED,
@@ -469,7 +504,7 @@ describe('createUpdateChecker', () => {
     const manual = createHarness({
       containers,
       records: {p1: queued},
-      latestIds: {'web:1': 'sha256:new'},
+      latestDigests: {'web:1': 'sha256:new'},
     });
     await manual.checker.checkNow('p1').done;
     expect(manual.deploys).toEqual(['p1']);
@@ -483,17 +518,17 @@ describe('createUpdateChecker', () => {
     const harness = createHarness({
       containers,
       records: {p1: queuedRecord(['sha256:v2'])},
-      latestIds: {'web:1': 'sha256:v3', 'redis:7': 'sha256:v2'},
+      latestDigests: {'web:1': 'sha256:v3', 'redis:7': 'sha256:v2'},
     });
     await harness.checker.runScheduled();
     expect(harness.deploys).toEqual(['p1']);
     expect(harness.written.p1).toMatchObject({
       result: CheckResult.DEPLOY_QUEUED,
-      deployImageIds: ['sha256:v3', 'sha256:v2'],
+      deployDigests: ['sha256:v3', 'sha256:v2'],
     });
   });
 
-  it('shows the failed pulls next to a pending deploy', async () => {
+  it('shows the failed registry reads next to a pending deploy', async () => {
     const containers = [
       makeContainer('p1', 'web', {image: 'web:1'}),
       makeContainer('p1', 'cache', {image: 'redis:7'}),
@@ -501,13 +536,13 @@ describe('createUpdateChecker', () => {
     const harness = createHarness({
       containers,
       records: {p1: queuedRecord(['sha256:new'])},
-      latestIds: {'web:1': 'sha256:new'},
-      failPulls: ['redis:7'],
+      latestDigests: {'web:1': 'sha256:new'},
+      failReads: ['redis:7'],
     });
     await harness.checker.runScheduled();
     expect(harness.written.p1.result).toBe(CheckResult.OUTDATED);
     expect(harness.written.p1.message).toMatch(
-      /has not started the newer image[\s\S]*pull failed: redis:7/,
+      /has not started the newer image[\s\S]*redis:7: registry read failed/,
     );
   });
 
@@ -515,23 +550,30 @@ describe('createUpdateChecker', () => {
     const containers = [
       makeContainer('p1', 'web', {image: 'web:1'}),
       makeContainer('p2', 'app', {image: 'app:1'}),
+      makeContainer('p3', 'legacy', {image: 'legacy:1'}),
+      makeContainer('p4', 'fresh', {image: 'fresh:1'}),
     ];
     const outdated = checkedImageIds => ({
       checkedAt: new Date(NOW - 2 * 60 * 60 * 1000).toISOString(),
       result: CheckResult.OUTDATED,
-      checkedImageIds,
+      ...(checkedImageIds && {checkedImageIds}),
     });
     const options = {
       containers,
-      unknownKeys: ['p1/web', 'p2/app'],
-      records: {p1: outdated(['sha256:old-web:1']), p2: outdated([])},
-      latestIds: {'web:1': 'sha256:new'},
+      unknownKeys: ['p1/web', 'p2/app', 'p3/legacy', 'p4/fresh'],
+      records: {
+        p1: outdated(['sha256:old-web:1']),
+        p2: outdated([]),
+        p3: outdated(),
+      },
+      latestDigests: {'web:1': 'sha256:new'},
     };
     const harness = createHarness(options);
-    expect(await harness.checker.runScheduled()).toBe(1);
-    expect(harness.pulls).toEqual(['web:1']);
-    expect(harness.deploys).toEqual(['p1']);
+    expect(await harness.checker.runScheduled()).toBe(2);
+    expect(harness.reads.sort()).toEqual(['legacy:1', 'web:1']);
+    expect(harness.deploys.sort()).toEqual(['p1', 'p3']);
     expect(harness.written.p1.checkedImageIds).toEqual(['sha256:old-web:1']);
+    expect(harness.written.p3.checkedImageIds).toEqual(['sha256:old-legacy:1']);
 
     const manual = createHarness(options);
     await manual.checker.checkNow('p1').done;
@@ -541,19 +583,90 @@ describe('createUpdateChecker', () => {
     expect(manual.written.p2).not.toHaveProperty('checkedImageIds');
   });
 
-  it('keeps pulls and deploys within their limits', async () => {
+  it('skips the deploy when the pulled image is the one already running', async () => {
+    const containers = [makeContainer('p1', 'web', {image: 'web:1'})];
+    const harness = createHarness({
+      containers,
+      latestDigests: {'web:1': 'sha256:new-index'},
+      pulledIds: {'web:1': 'sha256:old-web:1'},
+    });
+    await harness.checker.runScheduled();
+    expect(harness.pulls).toEqual(['web:1']);
+    expect(harness.deploys).toEqual([]);
+    expect(harness.written.p1).toMatchObject({
+      result: CheckResult.UP_TO_DATE,
+      deployDigests: [],
+    });
+  });
+
+  it('records an error instead of deploying when the newer image cannot be pulled', async () => {
+    const containers = [makeContainer('p1', 'web', {image: 'web:1'})];
+    const harness = createHarness({
+      containers,
+      latestDigests: {'web:1': 'sha256:new'},
+      failPulls: ['web:1'],
+    });
+    await harness.checker.runScheduled();
+    expect(harness.deploys).toEqual([]);
+    expect(harness.written.p1).toMatchObject({
+      result: CheckResult.ERROR,
+      message: 'Newer image found.\nweb:1: pull failed',
+    });
+  });
+
+  it('records an error instead of deploying when a running image cannot be read', async () => {
+    const containers = [
+      makeContainer('p1', 'web', {image: 'web:1'}),
+      makeContainer('p2', 'app', {image: 'app:1'}),
+    ];
+    const harness = createHarness({
+      containers,
+      failInspects: ['sha256:old-web:1'],
+      latestDigests: {'web:1': 'sha256:new', 'app:1': 'sha256:new'},
+    });
+    await harness.checker.runScheduled();
+    expect(harness.deploys).toEqual(['p2']);
+    expect(harness.written.p1).toMatchObject({
+      result: CheckResult.ERROR,
+      message: 'web:1: no such image: sha256:old-web:1',
+    });
+  });
+
+  it('redeploys a running image that lost its registry digest', async () => {
+    const containers = [makeContainer('p1', 'web', {image: 'web:1'})];
+    const harness = createHarness({
+      containers,
+      unknownKeys: ['p1/web'],
+      records: {
+        p1: {
+          checkedAt: new Date(NOW - 2 * 60 * 60 * 1000).toISOString(),
+          result: CheckResult.OUTDATED,
+          checkedImageIds: ['sha256:old-web:1'],
+        },
+      },
+    });
+    await harness.checker.runScheduled();
+    expect(harness.deploys).toEqual(['p1']);
+    expect(harness.written.p1).toMatchObject({
+      result: CheckResult.DEPLOY_QUEUED,
+      deployDigests: ['sha256:old-web:1'],
+    });
+  });
+
+  it('keeps registry reads and deploys within their limits', async () => {
     const containers = Array.from({length: 12}, (_, index) =>
       makeContainer(`p${index}`, 'web', {image: `img-${index}:1`}),
     );
-    const latestIds = Object.fromEntries(
+    const latestDigests = Object.fromEntries(
       containers.map(container => [container.image, 'sha256:new']),
     );
-    const harness = createHarness({containers, latestIds, waitMs: 5});
+    const harness = createHarness({containers, latestDigests, waitMs: 5});
     await harness.checker.runScheduled();
-    expect(harness.pulls).toHaveLength(12);
+    expect(harness.reads).toHaveLength(12);
     expect(harness.deploys).toHaveLength(12);
-    expect(harness.active.maxPulls).toBeLessThanOrEqual(2);
-    expect(harness.active.maxDeploys).toBeLessThanOrEqual(3);
+    expect(harness.active.maxReads).toBeLessThanOrEqual(REGISTRY_LIMIT);
+    expect(harness.active.maxReads).toBeGreaterThan(1);
+    expect(harness.active.maxDeploys).toBeLessThanOrEqual(DEPLOY_LIMIT);
     expect(harness.active.maxDeploys).toBeGreaterThan(1);
   });
 
@@ -595,7 +708,7 @@ describe('createUpdateChecker', () => {
     ];
     const harness = createHarness({
       containers,
-      latestIds: {'web:1': 'sha256:new', 'app:1': 'sha256:new'},
+      latestDigests: {'web:1': 'sha256:new', 'app:1': 'sha256:new'},
     });
     expect(await harness.checker.runScheduled()).toBe(2);
     expect(harness.deploys).toEqual(['p1']);
@@ -607,7 +720,7 @@ describe('createUpdateChecker', () => {
     const containers = [makeContainer('p1-pr-4', 'web', {pullRequestId: 4})];
     const harness = createHarness({containers});
     await harness.checker.checkNow('p1-pr-4').done;
-    expect(harness.pulls).toEqual([]);
+    expect(harness.reads).toEqual([]);
     expect(harness.written['p1-pr-4'].message).toBe(
       'The resource is not running.',
     );
@@ -621,8 +734,8 @@ describe('createUpdateChecker', () => {
     ];
     const harness = createHarness({
       containers,
-      latestIds: {'app:1': 'sha256:new'},
-      failPulls: ['db:1'],
+      latestDigests: {'app:1': 'sha256:new'},
+      failReads: ['db:1'],
       recordWaitMs: 5,
     });
     await harness.checker.runScheduled();
@@ -639,13 +752,13 @@ describe('createUpdateChecker', () => {
     const harness = createHarness({containers, recordWaitMs: 30});
     const {done} = harness.checker.checkNow('p1');
     await delay(10);
-    expect(harness.pulls).toHaveLength(1);
+    expect(harness.reads).toHaveLength(1);
     expect(await harness.checker.runScheduled()).toBe(0);
     await done;
-    expect(harness.pulls).toHaveLength(1);
+    expect(harness.reads).toHaveLength(1);
   });
 
-  it('refuses to check a resource now when nothing in it can be pulled', async () => {
+  it('refuses to check a resource now when nothing in it can be checked', async () => {
     const containers = [
       makeContainer('p1', 'built'),
       makeContainer('p1', 'db', {image: 'postgres:17'}),
@@ -658,7 +771,7 @@ describe('createUpdateChecker', () => {
       },
     });
     await harness.checker.checkNow('p1').done;
-    expect(harness.pulls).toEqual([]);
+    expect(harness.reads).toEqual([]);
     expect(harness.written.p1.result).toBe(CheckResult.ERROR);
   });
 });

@@ -1,9 +1,11 @@
 import {finished} from 'node:stream/promises';
-import {Semaphore, withTimeout} from 'es-toolkit';
+import {Semaphore, uniqBy, withTimeout} from 'es-toolkit';
 import {toImageRepository} from '../../lib/image-reference.js';
 import {findRegistryAuth} from './registry-auth.js';
 
+export const PULL_LIMIT = 2;
 export const PULL_TIMEOUT_MS = 30 * 60 * 1000;
+export const REGISTRY_TIMEOUT_MS = 60 * 1000;
 const COMPOSE_IMAGE_SEPARATOR = '-';
 
 export const ImageOrigin = Object.freeze({
@@ -37,6 +39,59 @@ export async function listImageOrigins(docker) {
   return new Map(images.map(image => [image.Id, toImageOrigin(image)]));
 }
 
+export async function resolveImageOrigins({
+  imageOrigins,
+  containers,
+  inspectImage,
+}) {
+  const untagged = uniqBy(
+    containers.filter(
+      container => imageOrigins.get(container.imageId) === ImageOrigin.UNKNOWN,
+    ),
+    container => container.imageId,
+  );
+  const resolved = await Promise.all(
+    untagged.map(async container => {
+      try {
+        const image = await inspectImage(container.image);
+        return [[container.imageId, toImageOrigin(image)]];
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return new Map([...imageOrigins, ...resolved.flat()]);
+}
+
+export function hasDigest(repoDigests, digest) {
+  return repoDigests.some(repoDigest => repoDigest.endsWith(`@${digest}`));
+}
+
+export async function readRegistryDigest(
+  {docker, readDockerConfig, timeoutMs = REGISTRY_TIMEOUT_MS},
+  reference,
+) {
+  const authconfig =
+    findRegistryAuth(await readDockerConfig(), reference) ?? undefined;
+  let distribution;
+  try {
+    distribution = await withTimeout(
+      () => docker.getImage(reference).distribution({authconfig}),
+      timeoutMs,
+    );
+  } catch (error) {
+    const reason = String(error.json?.message ?? error.message)
+      .trim()
+      .replace(/\s+/g, ' ');
+    throw new Error(`Registry check failed: ${reason}`, {cause: error});
+  }
+  const digest = distribution?.Descriptor?.digest;
+  if (!digest) {
+    throw new Error('The registry gave no digest');
+  }
+  return digest;
+}
+
 function followPull(docker, stream) {
   return new Promise((resolve, reject) => {
     docker.modem.followProgress(stream, (error, output) =>
@@ -45,13 +100,13 @@ function followPull(docker, stream) {
   });
 }
 
-function toPullError(reference, output) {
+function toPullError(output) {
   const failure = output.find(event => event?.error || event?.errorDetail);
   if (!failure) {
     return null;
   }
   const reason = failure.errorDetail?.message ?? failure.error;
-  return new Error(`Pull failed for ${reference}: ${reason}`);
+  return new Error(`Pull failed: ${reason}`);
 }
 
 export function createImagePuller({
@@ -94,7 +149,7 @@ export function createImagePuller({
     try {
       const auth = findRegistryAuth(await readDockerConfig(), reference);
       const output = await pullWithin(reference, auth);
-      const error = toPullError(reference, output);
+      const error = toPullError(output);
       if (error) {
         throw error;
       }
