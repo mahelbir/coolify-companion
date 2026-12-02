@@ -80,7 +80,14 @@ export function selectDueResources({
     const isResourceDue = isDue({record, interval: setting.interval, now});
     const isDeployCheck = record?.result === CheckResult.DEPLOY_QUEUED;
     return services.length > 0 && isResourceDue
-      ? [{...resource, services, isDeployCheck}]
+      ? [
+          {
+            ...resource,
+            services,
+            isDeployCheck,
+            deployImageIds: record?.deployImageIds ?? [],
+          },
+        ]
       : [];
   });
 }
@@ -132,11 +139,12 @@ export function createUpdateChecker({
   const deploySemaphore = new Semaphore(deployLimit);
   const deploysInFlight = new Map();
 
-  function record(key, at, result, message = '') {
+  function record(key, at, result, message = '', deployImageIds = []) {
     return writeRecord(key, {
       checkedAt: new Date(at).toISOString(),
       result,
       message,
+      deployImageIds,
     });
   }
 
@@ -192,16 +200,20 @@ export function createUpdateChecker({
 
   async function settleResource(resource, candidates, outcomes, at) {
     const failures = [];
-    let isOutdated = false;
+    const newerImageIds = [];
     for (const candidate of candidates) {
       const outcome = outcomes.get(candidate.reference);
       if (outcome.error !== undefined) {
         failures.push({reference: candidate.reference, message: outcome.error});
       } else if (candidate.imageIds.some(id => id !== outcome.latestId)) {
-        isOutdated = true;
+        newerImageIds.push(outcome.latestId);
       }
     }
-    if (isOutdated && resource.isDeployCheck) {
+    const isOutdated = newerImageIds.length > 0;
+    const isDeployPending =
+      resource.isDeployCheck === true &&
+      newerImageIds.every(id => resource.deployImageIds.includes(id));
+    if (isOutdated && isDeployPending) {
       return record(
         resource.key,
         at,
@@ -226,6 +238,7 @@ export function createUpdateChecker({
         at,
         result,
         [message, pullErrors].filter(Boolean).join('\n'),
+        result === CheckResult.DEPLOY_QUEUED ? uniq(newerImageIds) : [],
       );
     }
     if (failures.length > 0) {

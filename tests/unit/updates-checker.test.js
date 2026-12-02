@@ -31,6 +31,14 @@ function makeContainer(
   };
 }
 
+function queuedRecord(deployImageIds) {
+  return {
+    checkedAt: new Date(NOW - 11 * 60 * 1000).toISOString(),
+    result: CheckResult.DEPLOY_QUEUED,
+    deployImageIds,
+  };
+}
+
 function digestsFor(containers, lockedKeys = []) {
   return new Map(
     containers.map(container => [
@@ -409,15 +417,34 @@ describe('createUpdateChecker', () => {
     });
   });
 
+  it('records the newer images a deploy brings in', async () => {
+    const containers = [
+      makeContainer('p1', 'web', {image: 'web:1'}),
+      makeContainer('p1', 'cache', {image: 'redis:7'}),
+      makeContainer('p2', 'app', {image: 'app:1'}),
+    ];
+    const harness = createHarness({
+      containers,
+      records: {p2: queuedRecord(['sha256:new'])},
+      latestIds: {'web:1': 'sha256:new'},
+    });
+    await harness.checker.runScheduled();
+    expect(harness.written.p1).toMatchObject({
+      result: CheckResult.DEPLOY_QUEUED,
+      deployImageIds: ['sha256:new'],
+    });
+    expect(harness.written.p2).toMatchObject({
+      result: CheckResult.UP_TO_DATE,
+      deployImageIds: [],
+    });
+  });
+
   it('checks a queued deploy without deploying it again', async () => {
     const containers = [
       makeContainer('p1', 'web', {image: 'web:1'}),
       makeContainer('p2', 'app', {image: 'app:1'}),
     ];
-    const queued = {
-      checkedAt: new Date(NOW - 11 * 60 * 1000).toISOString(),
-      result: CheckResult.DEPLOY_QUEUED,
-    };
+    const queued = queuedRecord(['sha256:new']);
     const harness = createHarness({
       containers,
       records: {p1: queued, p2: queued},
@@ -438,6 +465,24 @@ describe('createUpdateChecker', () => {
     });
     await manual.checker.checkNow('p1').done;
     expect(manual.deploys).toEqual(['p1']);
+  });
+
+  it('deploys again when a newer image comes out after a queued deploy', async () => {
+    const containers = [
+      makeContainer('p1', 'web', {image: 'web:1'}),
+      makeContainer('p1', 'cache', {image: 'redis:7'}),
+    ];
+    const harness = createHarness({
+      containers,
+      records: {p1: queuedRecord(['sha256:v2'])},
+      latestIds: {'web:1': 'sha256:v3', 'redis:7': 'sha256:v2'},
+    });
+    await harness.checker.runScheduled();
+    expect(harness.deploys).toEqual(['p1']);
+    expect(harness.written.p1).toMatchObject({
+      result: CheckResult.DEPLOY_QUEUED,
+      deployImageIds: ['sha256:v3', 'sha256:v2'],
+    });
   });
 
   it('keeps pulls and deploys within their limits', async () => {

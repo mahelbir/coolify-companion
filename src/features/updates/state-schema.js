@@ -13,6 +13,7 @@ const recordSchema = z.object({
   checkedAt: z.string(),
   result: z.enum(Object.values(CheckResult)),
   message: z.string().default(''),
+  deployImageIds: z.array(z.string()).default([]),
 });
 
 const runErrorSchema = z.object({
