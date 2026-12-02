@@ -23,7 +23,12 @@ const RULES = [
   '[ 2] 5432/tcp                   ALLOW FWD   10.0.0.0/24                # office-db',
 ];
 
-function createFakeHost({containers = [CONTAINER], isDockerDown = false} = {}) {
+function createFakeHost({
+  containers = [CONTAINER],
+  isDockerDown = false,
+  labels = {},
+  trustedTemplatePaths = [],
+} = {}) {
   const host = {rules: [...RULES], calls: []};
   host.service = createFirewallService({
     listContainers: async () => {
@@ -32,9 +37,16 @@ function createFakeHost({containers = [CONTAINER], isDockerDown = false} = {}) {
       }
       return containers;
     },
-    inspectContainer: async () => ({Config: {Env: []}}),
+    inspectContainer: async () => ({Config: {Env: [], Labels: labels}}),
     exec: async (id, argv) => {
       host.calls.push(argv);
+      if (argv[0] === 'sh') {
+        return {
+          exitCode: 0,
+          stdout: trustedTemplatePaths.join('\n'),
+          stderr: '',
+        };
+      }
       if (argv[0] === 'find') {
         return {
           exitCode: 0,
@@ -110,6 +122,21 @@ afterEach(async () => {
 });
 
 describe('firewall page', () => {
+  it('leaves out the templates ufw-manager refuses and says how to fix them', async () => {
+    await startApp(
+      createFakeHost({
+        labels: {'org.opencontainers.image.version': '3.0.0'},
+      }),
+    );
+    const response = await app.inject({url: '/firewall'});
+    expect(response.statusCode).toBe(200);
+    expect(response.body).not.toContain('data-template=');
+    expect(response.body).toContain('Left out pg');
+    expect(response.body).toContain(
+      'chown -R root:root templates &amp;&amp; chmod -R go-w templates',
+    );
+  });
+
   it('lists rules, locks SSH and shows templates', async () => {
     await startApp(createFakeHost());
     const response = await app.inject({url: '/firewall'});

@@ -6,8 +6,11 @@ import {
 } from '../../src/features/firewall/detection.js';
 import {
   buildFindTemplatesArgv,
+  buildTrustedTemplatesArgv,
   DEFAULT_TEMPLATES_DIR,
   dropAliasTemplates,
+  IMAGE_VERSION_LABEL,
+  isTemplateTrustEnforced,
   loadTemplates,
   parseTemplateText,
   pickTemplateFiles,
@@ -119,15 +122,79 @@ describe('template files', () => {
       }
       return {exitCode: 0, stdout: files[argv[1]], stderr: ''};
     };
-    const templates = await loadTemplates({
+    const {templates, refusedTemplates} = await loadTemplates({
       exec,
       containerId: 'abc',
       env: ['UFW_TEMPLATES_DIR=/t'],
     });
     expect(templates.map(template => template.name)).toEqual(['office', 'pg']);
     expect(templates[0]).toMatchObject({tree: 'custom', source: '1.2.3.4/24'});
+    expect(refusedTemplates).toEqual([]);
     expect(calls[0]).toEqual(buildFindTemplatesArgv('/t'));
     expect(calls.every(Array.isArray)).toBe(true);
+    expect(calls.some(argv => argv[0] === 'sh')).toBe(false);
+  });
+
+  it('finds symlinked templates without following symlinked folders', () => {
+    expect(buildFindTemplatesArgv('/t')).toEqual([
+      'find',
+      '/t/custom',
+      '/t/default',
+      '-maxdepth',
+      '10',
+      '(',
+      '-type',
+      'f',
+      '-o',
+      '-type',
+      'l',
+      ')',
+      '-name',
+      '*.tpl',
+    ]);
+  });
+
+  it('leaves out the templates ufw-manager 3 refuses to run', async () => {
+    const calls = [];
+    const files = {
+      '/t/custom/office.tpl': 'allow:5432:1.2.3.4/24:tcp',
+      '/t/default/pg.tpl': 'allow:5432:$1:tcp',
+    };
+    const exec = async (id, argv) => {
+      calls.push(argv);
+      if (argv[0] === 'find') {
+        return {exitCode: 0, stdout: Object.keys(files).join('\n'), stderr: ''};
+      }
+      if (argv[0] === 'sh') {
+        return {exitCode: 0, stdout: '/t/default/pg.tpl\n', stderr: ''};
+      }
+      return {exitCode: 0, stdout: files[argv[1]], stderr: ''};
+    };
+    const {templates, refusedTemplates} = await loadTemplates({
+      exec,
+      containerId: 'abc',
+      env: ['UFW_TEMPLATES_DIR=/t'],
+      labels: {[IMAGE_VERSION_LABEL]: '3.0.0'},
+    });
+    expect(templates.map(template => template.name)).toEqual(['pg']);
+    expect(refusedTemplates).toEqual(['office']);
+    expect(calls).toContainEqual(
+      buildTrustedTemplatesArgv('/t', [
+        '/t/custom/office.tpl',
+        '/t/default/pg.tpl',
+      ]),
+    );
+    expect(calls).not.toContainEqual(['cat', '/t/custom/office.tpl']);
+  });
+
+  it('checks templates only on a ufw-manager that refuses untrusted ones', () => {
+    const labelled = version => ({[IMAGE_VERSION_LABEL]: version});
+    expect(isTemplateTrustEnforced(labelled('3.0.0'))).toBe(true);
+    expect(isTemplateTrustEnforced(labelled('3.10.2'))).toBe(true);
+    expect(isTemplateTrustEnforced(labelled('2.1.1'))).toBe(false);
+    expect(isTemplateTrustEnforced(labelled('latest'))).toBe(false);
+    expect(isTemplateTrustEnforced({})).toBe(false);
+    expect(isTemplateTrustEnforced(undefined)).toBe(false);
   });
 });
 

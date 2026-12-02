@@ -37,6 +37,16 @@ test('adds a rule from a template and clears the form', async ({page}) => {
   await expect(form.getByRole('textbox', {name: 'Source'})).toHaveValue('');
 });
 
+test('offers symlinked templates and leaves out the ones others can write', async ({
+  page,
+}) => {
+  await page.goto('/firewall');
+  const form = page.locator('form[hx-post="/firewall/rules"]');
+  await expect(form.getByRole('button', {name: 'web'})).toBeVisible();
+  await expect(form.getByRole('button', {name: 'insecure'})).toHaveCount(0);
+  await expect(form).toContainText('Left out insecure');
+});
+
 test('keeps the form when UFW input is invalid', async ({page}) => {
   await page.goto('/firewall');
   const form = page.locator('form[hx-post="/firewall/rules"]');

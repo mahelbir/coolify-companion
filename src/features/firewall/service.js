@@ -143,14 +143,19 @@ export function createFirewallService({
   async function readTemplates(container) {
     try {
       const details = await inspect(container.id);
-      const templates = await loadTemplates({
+      const loaded = await loadTemplates({
         exec,
         containerId: container.id,
         env: details?.Config?.Env,
+        labels: details?.Config?.Labels,
       });
-      return {templates, templatesError: null};
+      return {...loaded, templatesError: null};
     } catch (error) {
-      return {templates: [], templatesError: error.message};
+      return {
+        templates: [],
+        refusedTemplates: [],
+        templatesError: error.message,
+      };
     }
   }
 

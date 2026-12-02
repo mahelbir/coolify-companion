@@ -19,6 +19,31 @@ const PLACEHOLDER_PATTERN = /^\$\d+$/;
 const RULE_START_PATTERN = new RegExp(`^(?:${RULE_ACTIONS.join('|')}):`);
 const TEMPLATE_NAME_PATTERN = /^[\w.@+-]{1,64}$/;
 const TEMPLATE_PROTOCOLS = Object.freeze({tcp: 'tcp', udp: 'udp', both: 'any'});
+export const IMAGE_VERSION_LABEL = 'org.opencontainers.image.version';
+const TEMPLATE_TRUST_VERSION = '3.0.0';
+const RELEASE_VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
+const TRUSTED_TEMPLATES_SCRIPT = `root=$(cd "$1" 2>/dev/null && pwd -P) || exit 0
+shift
+uid=$(id -u)
+is_trusted() {
+  [ -n "$(find "$1" -maxdepth 0 \\( -user 0 -o -user "$uid" \\) ! -perm -020 ! -perm -002 2>/dev/null)" ]
+}
+is_chain_trusted() {
+  node=$1
+  while is_trusted "$node"; do
+    [ "$node" = "$root" ] && return 0
+    [ "$node" = / ] && return 1
+    node=$(dirname "$node")
+  done
+  return 1
+}
+for file do
+  real=$(readlink -f "$file") || continue
+  dir=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P) || continue
+  case $real in "$root"/*) ;; *) continue ;; esac
+  case $dir/ in "$root"/*) ;; *) continue ;; esac
+  is_chain_trusted "$real" && is_chain_trusted "$dir" && printf '%s\\n' "$file"
+done`;
 
 function isPlaceholder(value) {
   return PLACEHOLDER_PATTERN.test(value);
@@ -104,11 +129,30 @@ export function buildFindTemplatesArgv(dir) {
     ...TREE_ORDER.map(tree => path.posix.join(dir, tree)),
     '-maxdepth',
     String(MAX_TEMPLATE_DEPTH),
+    '(',
     '-type',
     'f',
+    '-o',
+    '-type',
+    'l',
+    ')',
     '-name',
     `*${TEMPLATE_EXTENSION}`,
   ];
+}
+
+export function isTemplateTrustEnforced(labels) {
+  const version = labels?.[IMAGE_VERSION_LABEL] ?? '';
+  return (
+    RELEASE_VERSION_PATTERN.test(version) &&
+    version.localeCompare(TEMPLATE_TRUST_VERSION, undefined, {
+      numeric: true,
+    }) >= 0
+  );
+}
+
+export function buildTrustedTemplatesArgv(dir, paths) {
+  return ['sh', '-c', TRUSTED_TEMPLATES_SCRIPT, 'sh', dir, ...paths];
 }
 
 export function pickTemplateFiles(dir, findOutput) {
@@ -156,12 +200,36 @@ export function dropAliasTemplates(templates) {
   );
 }
 
-export async function loadTemplates({exec, containerId, env}) {
+async function readTrustedPaths({exec, containerId, dir, files}) {
+  const result = await exec(
+    containerId,
+    buildTrustedTemplatesArgv(
+      dir,
+      files.map(file => file.path),
+    ),
+  );
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `ufw-manager could not check the templates (exit ${result.exitCode}).`,
+    );
+  }
+  return new Set((result.stdout ?? '').split('\n').filter(Boolean));
+}
+
+export async function loadTemplates({exec, containerId, env, labels}) {
   const dir = toTemplatesDir(env);
   const listing = await exec(containerId, buildFindTemplatesArgv(dir));
   const files = pickTemplateFiles(dir, listing.stdout);
+  const trustedPaths =
+    isTemplateTrustEnforced(labels) && files.length > 0
+      ? await readTrustedPaths({exec, containerId, dir, files})
+      : new Set(files.map(file => file.path));
+  const trustedFiles = files.filter(file => trustedPaths.has(file.path));
+  const refusedTemplates = files
+    .filter(file => !trustedPaths.has(file.path))
+    .map(file => file.name);
   const loaded = await Promise.all(
-    files.map(async file => {
+    trustedFiles.map(async file => {
       const result = await exec(containerId, ['cat', file.path]);
       if (result.exitCode !== 0) {
         return null;
@@ -172,5 +240,8 @@ export async function loadTemplates({exec, containerId, env}) {
       return parsed && {name: file.name, tree: file.tree, ...parsed};
     }),
   );
-  return dropAliasTemplates(loaded.filter(Boolean));
+  return {
+    templates: dropAliasTemplates(loaded.filter(Boolean)),
+    refusedTemplates,
+  };
 }

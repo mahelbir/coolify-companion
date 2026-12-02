@@ -53,6 +53,9 @@
   {% elif templatesError %}
   <p class="text-[12px] text-neutral-500 dark:text-fg-dim">Templates could not be read: {{ templatesError }}</p>
   {% endif %}
+  {% if refusedTemplates | length %}
+  <p class="text-[12px] text-neutral-500 dark:text-fg-dim">Left out {{ refusedTemplates | join(', ') }}: ufw-manager runs a template only when root owns it and its folders and no one else can write them. In the ufw-manager folder, run <code class="font-mono">chown -R root:root templates &amp;&amp; chmod -R go-w templates</code>.</p>
+  {% endif %}
 
   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[9rem_10rem_8rem_minmax(0,1.3fr)_minmax(0,1fr)]">
     {% call field('rule-action', 'Action') %}
