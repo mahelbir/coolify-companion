@@ -3,10 +3,10 @@
 A small web panel that runs next to [Coolify](https://coolify.io) and handles server chores Coolify leaves out.
 
 - **Updates**: checks the images of the resources you pick on a schedule and redeploys the resource through the
-  Coolify API when a newer image is out. Any image of a resource can be left out of the checks.
+  Coolify API when a newer image is out.
 - **Backups**: fills a "ready" folder for your off-site backup tool (Duplicati, restic, rclone, …). It hard-links
   finished Coolify database backups into it and takes consistent snapshots of SQLite databases in the resources you
-  pick. Any database of a resource can be left out.
+  pick.
 - **Firewall**: manages UFW rules for Docker through [ufw-manager](https://github.com/mahelbir/ufw-manager).
 
 Coolify Companion is not affiliated with or endorsed by Coolify or coolLabs.
@@ -22,7 +22,7 @@ Coolify Companion is not affiliated with or endorsed by Coolify or coolLabs.
 
 ## Requirements
 
-- Coolify 4.0.0 stable or later, with API access turned on and a token that can deploy.
+- Coolify 4.0.0 stable or later, with API access turned on.
 - For Firewall: [ufw-manager](https://github.com/mahelbir/ufw-manager) on the same server.
 
 ## Installation
@@ -30,7 +30,7 @@ Coolify Companion is not affiliated with or endorsed by Coolify or coolLabs.
 1. In Coolify, add a resource from this repository with the Docker Compose build pack and deploy it.
 2. Log in with `SERVICE_PASSWORD_COMPANION` from the resource's environment variables. An empty value turns the
    login off; leave it empty only behind an authenticating proxy.
-3. Paste the Coolify API token in **Settings**.
+3. Paste a Coolify API token that can deploy in **Settings**.
 
 The container runs privileged with the host root and the Docker socket mounted. The other environment variables are in
 `.env.example`.
@@ -50,8 +50,7 @@ pnpm dev
 
 `pnpm test` runs the tests, `pnpm lint` checks the code and `pnpm build` builds the stylesheet. `pnpm test:e2e` runs
 the browser tests against a throwaway Docker stack; it needs Docker and a one-time
-`pnpm exec playwright install chromium`. `pnpm sync:theme` copies the stylesheets, fonts and icons from a Coolify
-release tag in a local `.reference/coolify` checkout.
+`pnpm exec playwright install chromium`.
 
 ## Support
 

@@ -35,11 +35,13 @@ user-facing text is English.
   `reply.page`, which adds the shell context (nav, login state, CSRF token, CSP nonce, Coolify link). Report
   an action's outcome with `reply.toast`; it reaches the toast stack through an htmx trigger.
 - Every htmx request and page load shows the top busy bar, and the button that started a request shows a spinner
-  (`public/assets/busy.js`, `src/styles/app.css`). Polling with an `every` trigger stays silent; a confirm dialog's
-  spinner lands on the button that opened it.
-- Macros: `src/views/components/ui.njk` (icon, page header, callout, status badge, checkbox, field, card, empty
-  state, confirm button, the segmented control's class set) and `src/views/components/resource-list.njk` (search,
-  filters, group header, pager).
+  (`public/assets/busy.js`, `src/styles/app.css`). Polling uses an `every` trigger with the `pollInterval` global and
+  stays silent; a confirm dialog's spinner lands on the button that opened it.
+- Macros: shared UI pieces in `src/views/components/ui.njk`, per-resource list pieces in
+  `src/views/components/resource-list.njk`; reach for them before writing new markup.
+- A value a page shows that the code also acts on (a duration, a limit, an example format) comes from the code's
+  constant, through the route's context or a view global, never typed into a template. Globals and filters are
+  registered in `configureViewEnvironment` (`src/plugins/view.js`); a test that renders a template reuses it.
 - A list page renders its list block in its own template; when `request.htmxTarget` names that block, the route
   renders only the block. The search box sits outside the swapped block so typing keeps focus.
 - A control that saves on change posts at once, keeps only its latest queued request and swaps nothing; the page
@@ -90,6 +92,8 @@ user-facing text is English.
 - A Coolify resource is one row, keyed by its compose project; the key is a map key in settings and state, never
   part of a dot path. A choice inside a resource (a database, an image) is stored as an exclusion, so anything new
   in it is covered.
+- Updates compare a tag's registry digest with the running image's `RepoDigests` and never pull to compare; a newer
+  image is pulled right before its deploy, since Coolify before 4.7.7 does not pull on an API deploy of a service.
 - Paths shown to the user and stored in settings are host paths; convert with `host-fs.js` only at the file
   system call.
 - Never block a request on long work: start it as a task and let the page poll its state.
