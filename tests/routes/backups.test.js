@@ -1,4 +1,11 @@
-import {mkdirSync, mkdtempSync, rmSync} from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -12,6 +19,7 @@ import {
   vi,
 } from 'vitest';
 import {cookieNames} from '../setup/cookie-names.js';
+import {OWNER_MARKER} from '../../src/features/backups/layout.js';
 import {createMountTable} from '../../src/features/backups/mount-table.js';
 import {backupsDeps} from '../../src/features/backups/runtime.js';
 import {isScanning, startScan} from '../../src/features/backups/service.js';
@@ -54,6 +62,32 @@ async function readCsrf() {
   };
 }
 
+async function startHeldRun() {
+  await patchSettings({
+    backups: {resources: {[RESOURCE]: {isEnabled: true}}},
+  });
+  const original = backupsDeps.listContainers;
+  let release;
+  let hasStarted;
+  const started = new Promise(resolve => {
+    hasStarted = resolve;
+  });
+  backupsDeps.listContainers = () => {
+    backupsDeps.listContainers = original;
+    return new Promise(resolve => {
+      hasStarted();
+      release = () => resolve(containers);
+    });
+  };
+  const run = backupsTask.trigger();
+  await started;
+  return async () => {
+    backupsDeps.listContainers = original;
+    release();
+    await run;
+  };
+}
+
 function post(url, payload = '') {
   return app.inject({
     method: 'POST',
@@ -78,6 +112,7 @@ beforeAll(async () => {
     listOpenFiles: async () => new Set(),
     getResourceLinks: async () =>
       new Map([['app-uuid', 'https://coolify.example.com/project/p']]),
+    getResourceUuids: async () => new Set(),
   });
   app = buildApp({logger: false});
   await app.ready();
@@ -395,33 +430,211 @@ describe('backups actions', () => {
   });
 
   it('shows since when a run is active', async () => {
-    await patchSettings({
-      backups: {resources: {[RESOURCE]: {isEnabled: true}}},
-    });
-    const original = backupsDeps.listContainers;
-    let release;
-    let hasStarted;
-    const started = new Promise(resolve => {
-      hasStarted = resolve;
-    });
-    backupsDeps.listContainers = () => {
-      backupsDeps.listContainers = original;
-      return new Promise(resolve => {
-        hasStarted();
-        release = () => resolve(containers);
-      });
-    };
-    const run = backupsTask.trigger();
+    const finishRun = await startHeldRun();
     try {
-      await started;
       const page = await app.inject({url: '/backups'});
       expect(page.body).toContain('Running since');
     } finally {
-      backupsDeps.listContainers = original;
-      release();
-      await run;
+      await finishRun();
     }
     const page = await app.inject({url: '/backups'});
     expect(page.body).not.toContain('Running since');
+  });
+});
+
+describe('leftover snapshots', () => {
+  const READY = '/data/leftover-ready';
+  const LIVE = '/data/app/app.db';
+  const STOPPED = '/data/stopped/stopped.db';
+  const MOVED = '/var/lib/docker/volumes/app_data/_data/app.db';
+  const GHOST = '/data/ghost/ghost.db';
+  const SCANNED_AT = 1700000000000;
+  let resourceUuids;
+
+  function toScanRecord(databasePath, overrides = {}) {
+    return {
+      databases: [{path: databasePath, services: ['web']}],
+      scannedAt: SCANNED_AT,
+      scanError: '',
+      ...overrides,
+    };
+  }
+
+  async function replaceScanRecords(resources) {
+    await state.put({'backups.resources': resources});
+    await state.reload();
+  }
+
+  function readToast(response) {
+    return JSON.parse(response.headers['hx-trigger']).toast;
+  }
+
+  function snapshotPath(databasePath) {
+    return path.join(
+      root,
+      READY,
+      'sqlite',
+      databasePath,
+      `1700000000-${path.basename(databasePath)}`,
+    );
+  }
+
+  function deleteLeftover(databasePath) {
+    return post(
+      '/backups/leftovers/delete',
+      `databasePath=${encodeURIComponent(databasePath)}`,
+    );
+  }
+
+  beforeEach(async () => {
+    rmSync(path.join(root, READY), {recursive: true, force: true});
+    for (const databasePath of [LIVE, STOPPED, MOVED, GHOST]) {
+      mkdirSync(path.dirname(snapshotPath(databasePath)), {recursive: true});
+      writeFileSync(snapshotPath(databasePath), 'snapshot');
+    }
+    writeFileSync(path.join(root, READY, 'sqlite', OWNER_MARKER), 'owned');
+    resourceUuids = new Set([RESOURCE, 'other-uuid', 'stopped-uuid']);
+    backupsDeps.getResourceUuids = async () => resourceUuids;
+    await patchSettings({
+      backups: {readyPath: READY, isVolumeScanEnabled: true},
+    });
+    await replaceScanRecords({
+      [RESOURCE]: toScanRecord(LIVE),
+      'stopped-uuid': toScanRecord(STOPPED),
+      'ghost-uuid': toScanRecord(GHOST),
+    });
+  });
+
+  function toDeleteVals(databasePath) {
+    return `{&quot;databasePath&quot;:&quot;${databasePath}&quot;}`;
+  }
+
+  async function readLeftoverBlock() {
+    return (await app.inject({url: '/backups/leftovers'})).body;
+  }
+
+  it('lists moved databases and deleted resources with a Delete button', async () => {
+    const page = await app.inject({url: '/backups'});
+    expect(page.body).toContain('Leftover snapshots');
+    const block = await readLeftoverBlock();
+    expect(block).toContain(toDeleteVals(MOVED));
+    expect(block).toContain(toDeleteVals(GHOST));
+    expect(block).not.toContain(`title="${LIVE}"`);
+  });
+
+  it('shows a stopped resource without a Delete button', async () => {
+    const block = await readLeftoverBlock();
+    expect(block).toContain(`title="${STOPPED}"`);
+    expect(block).toContain('Resource not running');
+    expect(block).not.toContain(toDeleteVals(STOPPED));
+  });
+
+  it('holds every saved resource that is not running while Coolify cannot list its resources', async () => {
+    resourceUuids = new Set();
+    const block = await readLeftoverBlock();
+    expect(block).toContain(toDeleteVals(MOVED));
+    expect(block).toContain(`title="${GHOST}"`);
+    expect(block).not.toContain(toDeleteVals(GHOST));
+  });
+
+  it('hides the resources Coolify still has while Docker is unreachable', async () => {
+    const original = backupsDeps.listContainers;
+    backupsDeps.listContainers = async () => {
+      throw new Error('connect ENOENT /var/run/docker.sock');
+    };
+    try {
+      const block = await readLeftoverBlock();
+      expect(block).not.toContain(`title="${LIVE}"`);
+      expect(block).not.toContain(`title="${STOPPED}"`);
+      expect(block).toContain(toDeleteVals(GHOST));
+    } finally {
+      backupsDeps.listContainers = original;
+    }
+  });
+
+  it('holds Docker volume folders while volume scanning is off', async () => {
+    await patchSettings({backups: {isVolumeScanEnabled: false}});
+    const block = await readLeftoverBlock();
+    expect(block).toContain('Volume scan off');
+    expect(block).not.toContain(toDeleteVals(MOVED));
+    const response = await deleteLeftover(MOVED);
+    expect(readToast(response).type).toBe('error');
+    expect(existsSync(snapshotPath(MOVED))).toBe(true);
+  });
+
+  it('lists nothing and refuses to delete after a scan with errors', async () => {
+    await replaceScanRecords({
+      [RESOURCE]: toScanRecord(LIVE, {scanError: 'Mount /data/app skipped'}),
+      'stopped-uuid': toScanRecord(STOPPED),
+    });
+    const block = await app.inject({url: '/backups/leftovers'});
+    expect(block.body).toContain('scanned without errors');
+    expect(block.body).not.toContain(`title="${MOVED}"`);
+    const response = await deleteLeftover(MOVED);
+    expect(readToast(response).type).toBe('error');
+    expect(existsSync(snapshotPath(MOVED))).toBe(true);
+  });
+
+  it('lists nothing before any scan', async () => {
+    await replaceScanRecords({});
+    const block = await app.inject({url: '/backups/leftovers'});
+    expect(block.body).toContain('scanned without errors');
+    expect(block.body).not.toContain(`title="${MOVED}"`);
+  });
+
+  it('deletes the snapshots of a leftover', async () => {
+    const response = await deleteLeftover(MOVED);
+    expect(response.statusCode).toBe(200);
+    expect(readToast(response).type).toBe('success');
+    expect(existsSync(snapshotPath(MOVED))).toBe(false);
+    expect(response.body).not.toContain(`title="${MOVED}"`);
+    expect(response.body).toContain(`title="${GHOST}"`);
+  });
+
+  it('refuses to delete the snapshots of a database a resource still has', async () => {
+    for (const databasePath of [LIVE, STOPPED]) {
+      const response = await deleteLeftover(databasePath);
+      expect(readToast(response).type).toBe('error');
+      expect(existsSync(snapshotPath(databasePath))).toBe(true);
+    }
+  });
+
+  it('sends a toast that names a path with non-Latin letters', async () => {
+    const response = await deleteLeftover('/data/şifre/veri.db');
+    expect(response.statusCode).toBe(200);
+    expect(readToast(response).message).toContain('/data/şifre/veri.db');
+  });
+
+  it('says when it cannot check the leftovers', async () => {
+    const outside = mkdtempSync(path.join(tmpdir(), 'backups-outside-'));
+    try {
+      rmSync(path.join(root, READY), {recursive: true, force: true});
+      symlinkSync(outside, path.join(root, READY));
+      const block = await app.inject({url: '/backups/leftovers'});
+      expect(block.statusCode).toBe(200);
+      expect(block.body).not.toContain('Leftover snapshots');
+      const response = await deleteLeftover(MOVED);
+      expect(readToast(response)).toMatchObject({
+        type: 'error',
+        message: expect.stringContaining('Cannot check the leftover snapshots'),
+      });
+    } finally {
+      rmSync(path.join(root, READY), {force: true});
+      rmSync(outside, {recursive: true, force: true});
+    }
+  });
+
+  it('refuses to delete while a backup run is going', async () => {
+    const finishRun = await startHeldRun();
+    try {
+      const response = await deleteLeftover(MOVED);
+      expect(readToast(response)).toMatchObject({
+        type: 'error',
+        message: expect.stringContaining('task is busy'),
+      });
+      expect(existsSync(snapshotPath(MOVED))).toBe(true);
+    } finally {
+      await finishRun();
+    }
   });
 });

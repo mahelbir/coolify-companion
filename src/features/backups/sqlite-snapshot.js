@@ -91,7 +91,7 @@ async function linkSnapshot(tempFile, snapshotPath) {
   }
 }
 
-export async function listSnapshots(localDir) {
+export async function listSnapshots(localDir, databasePath) {
   const entries = await readdir(localDir, {withFileTypes: true}).catch(
     error => {
       if (error.code === 'ENOENT') {
@@ -102,7 +102,7 @@ export async function listSnapshots(localDir) {
   );
   return entries
     .filter(entry => entry.isFile())
-    .map(entry => parseSnapshotName(entry.name))
+    .map(entry => parseSnapshotName(entry.name, databasePath))
     .filter(Boolean)
     .sort((left, right) => right.epoch - left.epoch);
 }
@@ -174,13 +174,21 @@ export async function deleteExpiredSnapshots({
     fsRoot,
     getSnapshotDir(readyPath, databasePath),
   );
-  const expired = selectExpiredSnapshots(await listSnapshots(snapshotDir), {
-    keepCount,
-    keepDays,
-  });
+  const expired = selectExpiredSnapshots(
+    await listSnapshots(snapshotDir, databasePath),
+    {keepCount, keepDays},
+  );
+  return deleteSnapshots(snapshotDir, expired, removeFile);
+}
+
+export async function deleteSnapshots(
+  snapshotDir,
+  snapshots,
+  removeFile = unlink,
+) {
   const deleted = [];
   const errors = [];
-  for (const {name} of expired) {
+  for (const {name} of snapshots) {
     try {
       await removeFile(path.join(snapshotDir, name));
       deleted.push(name);
@@ -198,6 +206,7 @@ export async function getNewestSnapshotEpoch({
 }) {
   const snapshots = await listSnapshots(
     toLocalPath(fsRoot, getSnapshotDir(readyPath, databasePath)),
+    databasePath,
   );
   return snapshots[0]?.epoch ?? null;
 }

@@ -1,6 +1,11 @@
 import {groupResources} from '../../lib/docker.js';
+import {resolveHostPath} from '../../lib/host-fs.js';
 import {createLogger} from '../../lib/logger.js';
 import {describeError} from './file-walk.js';
+import {
+  deleteLeftoverSnapshots,
+  findLeftoverSnapshots,
+} from './leftover-snapshots.js';
 import {groupBackupResources} from './runner.js';
 import {
   backupsDeps,
@@ -166,6 +171,103 @@ export async function loadBackupRows() {
     toRow(group, {config, current, links}),
   );
   return {rows, dockerError, config, current};
+}
+
+async function loadResourcePresence() {
+  const [resourceUuids, {containers, dockerError}] = await Promise.all([
+    Promise.resolve(backupsDeps.getResourceUuids()).catch(() => new Set()),
+    loadContainers(),
+  ]);
+  return {
+    runningKeys: new Set(containers.map(container => container.project)),
+    coolifyKeys: resourceUuids.size === 0 ? null : resourceUuids,
+    isDockerReachable: dockerError === null,
+  };
+}
+
+function groupScanRecords(resources, presence) {
+  const managed = [];
+  const notRunning = [];
+  for (const [key, scanRecord] of Object.entries(resources)) {
+    const isInCoolify = presence.coolifyKeys?.has(key) ?? true;
+    if (
+      presence.runningKeys.has(key) ||
+      (isInCoolify && !presence.isDockerReachable)
+    ) {
+      managed.push(scanRecord);
+    } else if (isInCoolify) {
+      notRunning.push(scanRecord);
+    }
+  }
+  return {managed, notRunning};
+}
+
+function toDatabasePaths(scanRecords) {
+  return scanRecords.flatMap(scanRecord =>
+    scanRecord.databases.map(database => database.path),
+  );
+}
+
+export async function loadLeftoverSnapshots() {
+  const [config, current, presence] = await Promise.all([
+    readBackupsSettings(),
+    readBackupsState(),
+    loadResourcePresence(),
+  ]);
+  const {managed, notRunning} = groupScanRecords(current.resources, presence);
+  const readyPath = await resolveHostPath(config.readyPath, {
+    fsRoot: backupsDeps.fsRoot,
+  });
+  const leftovers = await findLeftoverSnapshots({
+    fsRoot: backupsDeps.fsRoot,
+    readyPath,
+    managedPaths: toDatabasePaths(managed),
+    notRunningPaths: toDatabasePaths(notRunning),
+    isVolumeScanEnabled: config.isVolumeScanEnabled,
+  });
+  const scanRecords = [...managed, ...notRunning];
+  return {
+    leftovers,
+    readyPath,
+    isUncertain:
+      !scanRecords.some(scanRecord => scanRecord.scannedAt !== null) ||
+      scanRecords.some(scanRecord => scanRecord.scanError !== ''),
+  };
+}
+
+async function removeCheckedLeftover(databasePath) {
+  let leftoverCheck;
+  try {
+    leftoverCheck = await loadLeftoverSnapshots();
+  } catch (error) {
+    return {checkError: describeError(error)};
+  }
+  const {leftovers, readyPath, isUncertain} = leftoverCheck;
+  if (isUncertain) {
+    return {isUncertain};
+  }
+  const leftover = leftovers.find(
+    candidate => candidate.databasePath === databasePath,
+  );
+  if (!leftover) {
+    return {isLeftover: false};
+  }
+  if (leftover.holdReason !== null) {
+    return {isLeftover: true, holdReason: leftover.holdReason};
+  }
+  const snapshotDeletion = await deleteLeftoverSnapshots({
+    fsRoot: backupsDeps.fsRoot,
+    readyPath,
+    databasePath,
+  });
+  return {isLeftover: true, ...snapshotDeletion};
+}
+
+export async function removeLeftoverSnapshots(databasePath) {
+  const leftoverRemoval = await backupsTask.runIfIdle(() =>
+    removeCheckedLeftover(databasePath),
+  );
+  return leftoverRemoval ?? {isTaskBusy: true};
 }
 
 export async function loadBackupRow(key) {

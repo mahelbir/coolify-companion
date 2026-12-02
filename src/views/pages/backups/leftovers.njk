@@ -1,0 +1,42 @@
+{% from "components/ui.njk" import card, confirmButton, middleTruncate, statusBadge %}
+{% set leftoverGrid = 'grid-cols-[minmax(14rem,1fr)_6rem_10rem_10rem]' %}
+<div id="backups-leftovers" hx-get="/backups/leftovers" hx-trigger="backups-refresh from:document" hx-target="this" hx-swap="outerMorph">
+  {% if leftovers.length %}
+  {% call card('Leftover snapshots', 'Snapshots of SQLite databases that no running Coolify resource had in its last scan, such as a database that moved from a volume to a bind mount or one whose resource was deleted. Retention no longer runs on them, and the panel never deletes them on its own. A row without a Delete button may still belong to a database in use.', isFlush=not isUncertain) %}
+  {% if isUncertain %}
+  <p class="text-[12px] text-neutral-500 dark:text-fg-dim">{{ uncertainMessage }}</p>
+  {% else %}
+  <div class="data-table">
+    <div class="md:min-w-[40rem]">
+      <div class="data-table-header mobile-stack {{ leftoverGrid }}">
+        <span>Database</span>
+        <span>Snapshots</span>
+        <span>Newest</span>
+        <span class="sr-only">Actions</span>
+      </div>
+      {% for leftover in leftovers %}
+      {% set snapshotLabel = leftover.snapshotCount ~ (' snapshot' if leftover.snapshotCount == 1 else ' snapshots') %}
+      <div class="data-table-row mobile-stack {{ leftoverGrid }} border-b border-neutral-200 text-[12px] last:border-b-0 dark:border-white/[0.08]">
+        <div class="min-w-0" data-label="Database">{{ middleTruncate(leftover.databasePath, 'font-mono text-[11px] text-neutral-700 dark:text-fg-dim') }}</div>
+        <div class="tabular-nums" data-label="Snapshots">{{ leftover.snapshotCount }}</div>
+        <div data-label="Newest"><span title="{{ leftover.newestSnapshotAt | dateTime }}">{{ leftover.newestSnapshotAt | relativeTime }}</span></div>
+        <div class="flex md:justify-end">
+          {% if leftover.holdReason %}
+          {{ statusBadge('neutral', leftover.holdReason, 'This database may still be in use, so the panel offers no Delete.') }}
+          {% else %}
+          {{ confirmButton('Delete', 'Delete these snapshots?', 'The panel deletes ' ~ snapshotLabel ~ ' of ' ~ leftover.databasePath ~ ' from the ready folder. Your backup tool may then lose its copies too: a mirror such as rclone sync deletes them on its next run, and other tools drop them under their own retention rules.', {
+            'hx-post': '/backups/leftovers/delete',
+            'hx-vals': {databasePath: leftover.databasePath} | dump,
+            'hx-target': '#backups-leftovers',
+            'hx-swap': 'outerMorph'
+          }, 'Delete') }}
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  {% endcall %}
+  {% endif %}
+</div>

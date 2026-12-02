@@ -1,4 +1,4 @@
-import {getResourceLinks} from '../../lib/coolify.js';
+import {getResourceLinks, getResourceUuids} from '../../lib/coolify.js';
 import {listCoolifyContainers} from '../../lib/docker.js';
 import {HOST_ROOT} from '../../lib/host-fs.js';
 import {
@@ -23,6 +23,7 @@ export const backupsDeps = {
   readMountTable: () => readHostMountTable(HOST_ROOT),
   copyDatabase: copyDatabaseInWorker,
   getResourceLinks,
+  getResourceUuids,
 };
 
 export function readBackupsSettings() {

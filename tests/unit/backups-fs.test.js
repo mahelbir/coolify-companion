@@ -20,6 +20,11 @@ import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {stageCoolifyBackups} from '../../src/features/backups/coolify-staging.js';
 import {toInodeKey} from '../../src/features/backups/file-walk.js';
 import {
+  deleteLeftoverSnapshots,
+  findLeftoverSnapshots,
+  LEFTOVER_HOLD_REASONS,
+} from '../../src/features/backups/leftover-snapshots.js';
+import {
   CACHEDIR_TAG_SIGNATURE,
   claimOwnedFolder,
   ensureCacheDirTag,
@@ -482,6 +487,7 @@ describe('SQLite snapshot', () => {
       writeHostFile(`${SNAPSHOT_DIR}/${epoch}-app.db`);
     }
     writeHostFile(`${SNAPSHOT_DIR}/notes.txt`);
+    writeHostFile(`${SNAPSHOT_DIR}/50-export.tar`);
     const deleted = await deleteExpiredSnapshots({
       fsRoot: root,
       readyPath: READY,
@@ -493,12 +499,13 @@ describe('SQLite snapshot', () => {
       deleted: ['200-app.db', '100-app.db'],
       errors: [],
     });
-    const remaining = await listSnapshots(local(SNAPSHOT_DIR));
+    const remaining = await listSnapshots(local(SNAPSHOT_DIR), DATABASE);
     expect(remaining.map(snapshot => snapshot.name)).toEqual([
       '400-app.db',
       '300-app.db',
     ]);
     expect(existsSync(local(`${SNAPSHOT_DIR}/notes.txt`))).toBe(true);
+    expect(existsSync(local(`${SNAPSHOT_DIR}/50-export.tar`))).toBe(true);
   });
 
   it('keeps deleting after one expired snapshot fails', async () => {
@@ -570,6 +577,129 @@ describe('SQLite snapshot', () => {
         signal: controller.signal,
       }),
     ).rejects.toThrow('run timed out');
+  });
+});
+
+describe('leftover snapshots', () => {
+  const SQLITE = `${READY}/sqlite`;
+  const LIVE = '/data/app/app.db';
+  const MOVED = '/var/lib/docker/volumes/app_data/_data/app.db';
+
+  function writeSnapshots(databasePath, epochs) {
+    for (const epoch of epochs) {
+      writeHostFile(
+        `${SQLITE}${databasePath}/${epoch}-${path.basename(databasePath)}`,
+      );
+    }
+  }
+
+  function findLeftovers(overrides = {}) {
+    return findLeftoverSnapshots({
+      fsRoot: root,
+      readyPath: READY,
+      managedPaths: [LIVE],
+      notRunningPaths: [],
+      isVolumeScanEnabled: true,
+      ...overrides,
+    });
+  }
+
+  function deleteMoved(overrides = {}) {
+    return deleteLeftoverSnapshots({
+      fsRoot: root,
+      readyPath: READY,
+      databasePath: MOVED,
+      ...overrides,
+    });
+  }
+
+  it('lists the snapshot folders of databases no resource has any more', async () => {
+    markOwned(SQLITE);
+    writeSnapshots(LIVE, [100]);
+    writeSnapshots(MOVED, [100, 300]);
+    writeHostFile(`${SQLITE}${MOVED}/notes.txt`);
+    writeHostFile(`${SQLITE}${MOVED}/2024-export.tar`);
+    writeHostFile(`${SQLITE}/data/restored/2024-export.tar`);
+    await expect(findLeftovers()).resolves.toEqual([
+      {
+        databasePath: MOVED,
+        snapshotCount: 2,
+        newestSnapshotAt: 300000,
+        holdReason: null,
+      },
+    ]);
+  });
+
+  it('holds the folders of stopped resources and, while volume scanning is off, of Docker volumes', async () => {
+    const moved = '/data/old/app.db';
+    const stopped = '/var/lib/docker/volumes/stopped/_data/stopped.db';
+    const customRootVolume = '/mnt/docker/volumes/cache/_data/cache.db';
+    markOwned(SQLITE);
+    for (const databasePath of [MOVED, stopped, customRootVolume, moved]) {
+      writeSnapshots(databasePath, [100]);
+    }
+    const leftovers = await findLeftovers({
+      notRunningPaths: [stopped],
+      isVolumeScanEnabled: false,
+    });
+    expect(
+      Object.fromEntries(
+        leftovers.map(leftover => [leftover.databasePath, leftover.holdReason]),
+      ),
+    ).toEqual({
+      [customRootVolume]: LEFTOVER_HOLD_REASONS.volumeScanOff,
+      [moved]: null,
+      [MOVED]: LEFTOVER_HOLD_REASONS.volumeScanOff,
+      [stopped]: LEFTOVER_HOLD_REASONS.notRunning,
+    });
+  });
+
+  it('lists nothing in a sqlite folder the panel does not own', async () => {
+    writeSnapshots(MOVED, [100]);
+    await expect(findLeftovers()).resolves.toEqual([]);
+  });
+
+  it('deletes the snapshots and the emptied folders of one database', async () => {
+    const sibling = '/var/lib/docker/volumes/app_data/_data/cache.db';
+    markOwned(SQLITE);
+    writeSnapshots(MOVED, [100, 300]);
+    writeSnapshots(sibling, [200]);
+    const leftoverDeletion = await deleteMoved();
+    expect(leftoverDeletion).toEqual({
+      deleted: ['300-app.db', '100-app.db'],
+      errors: [],
+    });
+    expect(existsSync(local(`${SQLITE}${MOVED}`))).toBe(false);
+    expect(existsSync(local(`${SQLITE}${sibling}/200-cache.db`))).toBe(true);
+    expect(existsSync(local(`${SQLITE}/${OWNER_MARKER}`))).toBe(true);
+  });
+
+  it('keeps files it did not write and the folder that holds them', async () => {
+    markOwned(SQLITE);
+    writeSnapshots(MOVED, [100]);
+    writeHostFile(`${SQLITE}${MOVED}/notes.txt`);
+    writeHostFile(`${SQLITE}${MOVED}/2024-export.tar`);
+    await deleteMoved();
+    expect(readdirSync(local(`${SQLITE}${MOVED}`)).sort()).toEqual([
+      '2024-export.tar',
+      'notes.txt',
+    ]);
+  });
+
+  it('reports a folder it cannot remove after deleting the snapshots', async () => {
+    markOwned(SQLITE);
+    writeSnapshots(MOVED, [100]);
+    const leftoverDeletion = await deleteMoved({
+      removeDir: async () => {
+        throw Object.assign(new Error('EACCES: permission denied'), {
+          code: 'EACCES',
+        });
+      },
+    });
+    expect(leftoverDeletion.deleted).toEqual(['100-app.db']);
+    expect(leftoverDeletion.errors).toEqual([
+      `Cannot remove ${SQLITE}${MOVED}: EACCES: permission denied`,
+    ]);
   });
 });
 

@@ -281,11 +281,13 @@ describe('layout', () => {
     expect(getSnapshotDir('/data/backup-ready', '/data/app/app.sqlite')).toBe(
       '/data/backup-ready/sqlite/data/app/app.sqlite',
     );
-    expect(parseSnapshotName('1700000000-app-1.db')).toEqual({
+    expect(parseSnapshotName('1700000000-app-1.db', '/data/app-1.db')).toEqual({
       name: '1700000000-app-1.db',
       epoch: 1700000000,
     });
-    expect(parseSnapshotName('app.db')).toBeNull();
+    expect(parseSnapshotName('app.db', '/data/app.db')).toBeNull();
+    expect(parseSnapshotName('2024-export.tar', '/data/app.db')).toBeNull();
+    expect(parseSnapshotName('0100-app.db', '/data/app.db')).toBeNull();
   });
 
   it('normalises path escapes', () => {

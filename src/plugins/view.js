@@ -11,6 +11,14 @@ import {INTERVAL_EXAMPLES} from '../lib/settings-fields.js';
 import {toAssetUrl, toVendorUrl} from '../lib/assets.js';
 
 const POLL_INTERVAL = '2s';
+const NON_ASCII = /[\u007f-￿]/g;
+
+function toHeaderJson(value) {
+  return JSON.stringify(value).replace(
+    NON_ASCII,
+    character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
 
 const icons = JSON.parse(
   readFileSync(path.join(config.viewsPath, 'vendor/icons.json'), 'utf8'),
@@ -67,7 +75,7 @@ export default fp(
     fastify.decorateReply('trigger', function trigger(name, detail = true) {
       const current = this.getHeader('HX-Trigger');
       const events = current ? JSON.parse(current) : {};
-      this.header('HX-Trigger', JSON.stringify({...events, [name]: detail}));
+      this.header('HX-Trigger', toHeaderJson({...events, [name]: detail}));
       return this;
     });
 

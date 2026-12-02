@@ -124,9 +124,12 @@ export function toSnapshotName(epochSeconds, databaseHostPath) {
   return `${epochSeconds}-${path.posix.basename(databaseHostPath)}`;
 }
 
-export function parseSnapshotName(name) {
+export function parseSnapshotName(name, databaseHostPath) {
   const match = SNAPSHOT_NAME.exec(name);
-  return match ? {name, epoch: Number(match[1])} : null;
+  const epoch = Number(match?.[1]);
+  return match && name === toSnapshotName(epoch, databaseHostPath)
+    ? {name, epoch}
+    : null;
 }
 
 export async function ensureCacheDirTag(localDir) {

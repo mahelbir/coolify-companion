@@ -153,6 +153,10 @@ const getResourcePaths = createExpiringCache(readResourcePaths, {
   fallback: new Map(),
 });
 
+export async function getResourceUuids() {
+  return new Set((await getResourcePaths()).keys());
+}
+
 export async function getResourceLinks() {
   const [baseUrl, paths] = await Promise.all([
     getCoolifyPublicUrl(),

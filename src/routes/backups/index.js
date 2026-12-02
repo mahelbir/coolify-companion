@@ -10,8 +10,10 @@ import {
   isScanning,
   loadBackupRow,
   loadBackupRows,
+  loadLeftoverSnapshots,
   loadResourceScan,
   loadResourceStatus,
+  removeLeftoverSnapshots,
   startResourceScan,
   startScan,
   startSnapshot,
@@ -48,12 +50,15 @@ const QUIET_PERIOD_DURATION = ms(QUIET_PERIOD_MS, {long: true});
 const SCAN_STATUS = 'pages/backups/scan-status.njk';
 const SNAPSHOT_STATUS = 'pages/backups/snapshot-status.njk';
 const RESOURCE_SCAN = 'pages/backups/databases.njk';
+const LEFTOVERS = 'pages/backups/leftovers.njk';
 const LIST_TARGET = 'resource-list';
 const LIST_REFRESH_EVENT = 'backups-refresh';
 const MAX_KEY_LENGTH = 512;
 const MAX_PATH_LENGTH = 4096;
 const MAX_DATABASES = 1000;
 const MISSING_MESSAGE = 'This resource is no longer running in Coolify.';
+const LEFTOVER_UNCERTAIN_MESSAGE =
+  'The panel cannot tell which snapshots are leftovers until the resources are scanned without errors. Run a scan, or fix the scan errors above.';
 
 const keyField = z
   .string()
@@ -106,6 +111,10 @@ const resourceBodySchema = z.object({
 
 const keyBodySchema = z.object({key: keyField});
 
+const leftoverBodySchema = z.object({
+  databasePath: z.string().min(1).max(MAX_PATH_LENGTH),
+});
+
 function describeOverview(backups) {
   return {
     backups,
@@ -145,14 +154,87 @@ async function renderList(request, reply) {
   return {list, dockerError, config, ...describeOverview(current)};
 }
 
+async function loadLeftoverContext(request) {
+  const leftoverContext = {
+    leftovers: [],
+    isUncertain: false,
+    uncertainMessage: LEFTOVER_UNCERTAIN_MESSAGE,
+  };
+  try {
+    const {leftovers, isUncertain} = await loadLeftoverSnapshots();
+    return {...leftoverContext, leftovers, isUncertain};
+  } catch (error) {
+    request.log.warn({err: error}, 'Cannot list leftover snapshots');
+    return leftoverContext;
+  }
+}
+
+async function renderLeftovers(request, reply) {
+  return reply.viewAsync(LEFTOVERS, await loadLeftoverContext(request));
+}
+
+function describeLeftoverRemoval(leftoverRemoval, databasePath) {
+  if (leftoverRemoval.isTaskBusy) {
+    return ['error', 'The backups task is busy. Delete again once it is done.'];
+  }
+  if (leftoverRemoval.checkError) {
+    return [
+      'error',
+      `Cannot check the leftover snapshots: ${leftoverRemoval.checkError}`,
+    ];
+  }
+  if (leftoverRemoval.isUncertain) {
+    return ['error', LEFTOVER_UNCERTAIN_MESSAGE];
+  }
+  if (!leftoverRemoval.isLeftover) {
+    return ['error', `${databasePath} has no leftover snapshots.`];
+  }
+  if (leftoverRemoval.holdReason) {
+    return [
+      'error',
+      `${databasePath} may still be in use (${leftoverRemoval.holdReason}), so its snapshots stay.`,
+    ];
+  }
+  if (leftoverRemoval.errors.length > 0) {
+    return ['error', leftoverRemoval.errors.join('\n')];
+  }
+  const deletedCount = leftoverRemoval.deleted.length;
+  return [
+    'success',
+    `Deleted ${deletedCount} snapshot${deletedCount === 1 ? '' : 's'} of ${databasePath}.`,
+  ];
+}
+
 export default async function backupsRoutes(fastify) {
   fastify.get('/', async (request, reply) => {
-    const data = await renderList(request, reply);
     if (request.htmxTarget === LIST_TARGET) {
-      return reply.viewAsync(LIST, data);
+      return reply.viewAsync(LIST, await renderList(request, reply));
     }
-    return reply.page(PAGE, {title: 'Backups', ...data});
+    const [listContext, leftoverContext] = await Promise.all([
+      renderList(request, reply),
+      loadLeftoverContext(request),
+    ]);
+    return reply.page(PAGE, {
+      title: 'Backups',
+      ...listContext,
+      ...leftoverContext,
+    });
   });
+
+  fastify.get('/leftovers', async (request, reply) =>
+    renderLeftovers(request, reply),
+  );
+
+  fastify.post(
+    '/leftovers/delete',
+    {schema: {body: leftoverBodySchema}},
+    async (request, reply) => {
+      const {databasePath} = request.body;
+      const leftoverRemoval = await removeLeftoverSnapshots(databasePath);
+      reply.toast(...describeLeftoverRemoval(leftoverRemoval, databasePath));
+      return renderLeftovers(request, reply);
+    },
+  );
 
   fastify.post(
     '/settings',
