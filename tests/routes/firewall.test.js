@@ -8,6 +8,7 @@ import Fastify from 'fastify';
 import {afterEach, describe, expect, it} from 'vitest';
 import {cookieNames} from '../setup/cookie-names.js';
 import {config} from '../../src/config/index.js';
+import {ADDRESS_LOOKUP_URL} from '../../src/features/firewall/rule-input.js';
 import {createFirewallService} from '../../src/features/firewall/service.js';
 import firewallRoutes from '../../src/routes/firewall/index.js';
 
@@ -150,6 +151,16 @@ describe('firewall page', () => {
     expect(
       response.body.match(/hx-post="\/firewall\/rules\/delete"/g),
     ).toHaveLength(1);
+  });
+
+  it('offers a Me shortcut that looks up the address the CSP allows', async () => {
+    await startApp(createFakeHost());
+    const response = await app.inject({url: '/firewall'});
+    expect(response.body).toContain('@click="lookUpAddress()"');
+    expect(response.body).toContain(`fetch(&quot;${ADDRESS_LOOKUP_URL}&quot;`);
+    expect(response.headers['content-security-policy']).toContain(
+      `connect-src 'self' ${ADDRESS_LOOKUP_URL};`,
+    );
   });
 
   it('marks the IPv6 copy of a rule', async () => {

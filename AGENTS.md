@@ -16,18 +16,14 @@ user-facing text is English.
 - `src/features/<page>/` holds one page's logic: its settings schema, its state schema, its scheduled task and its
   services. Its routes live in `src/routes/<page>/`, its views in `src/views/pages/<page>/`, its tests in
   `tests/<kind>/`. A feature imports `src/lib/`, never another feature.
-- `src/lib/` holds the shared pieces; reuse them before writing new ones:
-  - `docker.js`: the Docker client, Coolify container listing with its labels, grouping by resource, exec in a
-    container.
-  - `coolify.js`: Coolify API address discovery, token check, deploy, dashboard address.
-  - `settings.js`: `settings` (user choices, `settings.json`) and `state` (runtime facts, `state.json`), both
-    `@mahelbir/settings` instances validated by the per-feature schemas, written through their patch helpers.
-  - `resource-list.js`: search, filters, Project › Environment grouping and pagination for any per-resource list.
-  - `host-fs.js`: maps a host path to where the container sees it.
-  - `tasks.js`: `defineTask` gives a task one-at-a-time runs; `src/features/tasks.js` lists the scheduled ones that
-    `src/plugins/tasks.js` runs on an interval. A task decides itself which of its items are due.
-- Data lives in the `data/` folder: the two JSON files plus generated keys. Stored text is plain; files are
-  owner-only.
+- `src/lib/` holds the shared pieces, one concern per file, named for what it serves; list it and reuse what fits
+  before writing a helper.
+- Background work is a task: `defineTask` (`src/lib/tasks.js`) gives it one-at-a-time runs; `src/features/tasks.js`
+  lists the scheduled ones that `src/plugins/tasks.js` runs on an interval. A task decides itself which of its items
+  are due. Never block a request on long work: start it as a task and let the page poll its state.
+- Data lives in the `data/` folder: `settings.json` (user choices) and `state.json` (runtime facts), both
+  `@mahelbir/settings` instances in `src/lib/settings.js`, validated by the per-feature schemas and written through
+  their patch helpers, plus generated keys. Stored text is plain; files are owner-only.
 
 ## Views
 
@@ -37,8 +33,8 @@ user-facing text is English.
 - Every htmx request and page load shows the top busy bar, and the button that started a request shows a spinner
   (`public/assets/busy.js`, `src/styles/app.css`). Polling uses an `every` trigger with the `pollInterval` global and
   stays silent; a confirm dialog's spinner lands on the button that opened it.
-- Macros: shared UI pieces in `src/views/components/ui.njk`, per-resource list pieces in
-  `src/views/components/resource-list.njk`; reach for them before writing new markup.
+- Macros live in `src/views/components/`; reach for them before writing new markup. A per-resource list takes its
+  search, filters, Project › Environment grouping and pagination from `src/lib/resource-list.js`.
 - A value a page shows that the code also acts on (a duration, a limit, an example format) comes from the code's
   constant, through the route's context or a view global, never typed into a template. Globals and filters are
   registered in `configureViewEnvironment` (`src/plugins/view.js`); a test that renders a template reuses it.
@@ -55,6 +51,17 @@ user-facing text is English.
   phones a table row stacks into a card with a label per cell (`mobile-stack` in `src/styles/app.css`). The
   stylesheets, fonts and icons are synced by `scripts/sync-theme.js` from a Coolify tag; never edit the synced files,
   re-run the script. Dark is the default theme.
+
+## Tests
+
+Vitest; `tests/unit/` for pure logic, `tests/routes/` for routes through `fastify.inject`. Docker, Coolify and the
+host are faked at the module boundary.
+
+`tests/e2e/` holds Playwright tests against the real image on the local Docker daemon. Each run builds a disposable
+stack from `tests/e2e/stack.js` and `tests/e2e/compose.yaml`, which extends the root compose service: a fake Coolify
+API, a fake ufw-manager, a local registry whose tag moves to make an image outdated, and labelled containers that pose
+as Coolify resources. It removes every container, volume and built image it made, so a run starts from the same state
+and leaves nothing behind. Never point it at a Docker host that runs a real Coolify.
 
 ## Security model
 
@@ -75,15 +82,8 @@ user-facing text is English.
 
 ## Rules
 
-- **A battle-tested package before own code.** Look first in Node's built-ins, then `es-toolkit`, `melperjs` and
-  the installed dependencies, then a popular maintained npm package. Write it by hand only when no package fits.
-  Adding a dependency is the user's call: ask first.
 - **Code style = Google TypeScript Style, tool-enforced** (Prettier, ESLint). Kebab-case files and folders, named
   exports except where Fastify autoload needs a default export.
-- **No comments.** JSDoc only for a type the editor would miss or misread: a value of several kinds that includes an
-  object, a fixed set of values, or a library type the code extends.
-- **A boolean reads as a question**: `is`/`has`/`can`/`should` etc. on every variable, field, prop, setting and
-  return. A key mirroring a platform's own name keeps it (`disabled`, `checked`).
 - HTTP status codes come from `StatusCodes` in `http-status-codes`.
 - Validate request input with Zod schemas on the route (`@fastify/type-provider-zod`); lenient query parsing
   falls back to defaults instead of failing.
@@ -94,17 +94,26 @@ user-facing text is English.
   in it is covered.
 - Updates compare a tag's registry digest with the running image's `RepoDigests` and never pull to compare; a newer
   image is pulled right before its deploy, since Coolify before 4.7.7 does not pull on an API deploy of a service.
-- Paths shown to the user and stored in settings are host paths; convert with `host-fs.js` only at the file
+- Paths shown to the user and stored in settings are host paths; convert with `src/lib/host-fs.js` only at the file
   system call.
-- Never block a request on long work: start it as a task and let the page poll its state.
-
-## Tests
-
-Vitest; `tests/unit/` for pure logic, `tests/routes/` for routes through `fastify.inject`. Docker, Coolify and the
-host are faked at the module boundary.
-
-`tests/e2e/` holds Playwright tests against the real image on the local Docker daemon. Each run builds a disposable
-stack from `tests/e2e/stack.js` and `tests/e2e/compose.yaml`, which extends the root compose service: a fake Coolify
-API, a fake ufw-manager, a local registry whose tag moves to make an image outdated, and labelled containers that pose
-as Coolify resources. It removes every container, volume and built image it made, so a run starts from the same state
-and leaves nothing behind. Never point it at a Docker host that runs a real Coolify.
+- **DRY:** ALWAYS reuse the existing components, libs, utilities and classes before creating new ones. Shared logic
+  lives in one parameterized source of truth — extract it, NEVER copy-paste.
+- **A battle-tested package before own code:** PREFER the language's built-ins (Node's in JS), then the utility
+  libraries (`es-toolkit`, `es-toolkit/compact`, `melperjs`), then the installed dependencies, then a popular maintained
+  package at its latest stable version. Write it by hand only when nothing fits. Other languages follow the same order
+  with their own ecosystem. Adding a dependency is my call: ask first.
+- **No Comments:** NEVER write code comments. A JSDoc, PHPDoc etc. block holds type/syntax annotation only, NEVER
+  descriptive prose. Default: no block. Code you do not change never gains one. A signature you write or change gets
+  one only where the editor would miss or misread a type: a value of several kinds that includes an object; a fixed
+  set of values such as an enum or a literal list; a library type the code extends with its own fields. A callback, a
+  union of plain types, a nullable, a config value, a destructured parameter or a component's props is no reason on
+  its own; in doubt, none. A pass never removes an existing block. Once a block exists, it annotates the whole
+  signature, inferable tags included.
+- **Naming: subject first, then property** — for every name, whatever it names (identifiers, files, routes, config
+  keys, columns, cache keys and anything else): the thing it is about comes first, what about it follows, and a family
+  of related names shares one subject prefix. One word per concept everywhere — the same thing keeps the same name
+  across code, config, storage and URLs, never a synonym or a shortened form. No bare generic name such as `data`,
+  `result`, `item`, `value`, `count`, `key` or `status`: each carries its subject. A name a platform, protocol or
+  library fixes keeps that name.
+- **A boolean reads as a question** — PREFER an `is`/`has`/`can`/`should`-style prefix, whatever kind of name it is.
+  A boolean mirroring a platform's or library's own name keeps that name, such as `disabled` or `multiple`.

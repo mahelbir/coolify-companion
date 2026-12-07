@@ -21,9 +21,29 @@
 <form id="firewall-add-form" class="flex flex-col gap-4"
   x-data="{
     action: 'allow', port: '', protocol: 'tcp', source: '', comment: '',
+    lookedUpAddress: '', isLookingUpAddress: false,
     isSource(value) {
       const source = this.source.trim();
       return (source.toLowerCase() === 'any' ? '' : source) === value;
+    },
+    isLookedUpAddressSource() {
+      return this.lookedUpAddress !== '' && this.isSource(this.lookedUpAddress);
+    },
+    async lookUpAddress() {
+      this.isLookingUpAddress = true;
+      try {
+        const response = await fetch({{ addressLookupUrl | dump }}, {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+        const address = response.ok ? (await response.text()).trim() : '';
+        if (address === '') {
+          throw new Error('The address lookup returned nothing.');
+        }
+        this.lookedUpAddress = address;
+        this.source = address;
+      } catch {
+        this.$dispatch('toast', {type: 'error', message: 'Your IP address could not be read. Enter it yourself.'});
+      } finally {
+        this.isLookingUpAddress = false;
+      }
     },
     apply(template) {
       this.action = template.action;
@@ -79,6 +99,9 @@
         :class="isSource({{ shortcut.value | dump }}) ? '{{ segmented.active }}' : '{{ segmented.idle }}'"
         :aria-pressed="isSource({{ shortcut.value | dump }}).toString()">{{ shortcut.label }}</button>
       {% endfor %}
+      <button type="button" class="{{ segmented.item }}" @click="lookUpAddress()" title="Your public IP address, as {{ addressLookupUrl }} sees it"
+        :class="isLookedUpAddressSource() ? '{{ segmented.active }}' : '{{ segmented.idle }}'"
+        :aria-pressed="isLookedUpAddressSource().toString()" :aria-busy="isLookingUpAddress.toString()">Me</button>
     </div>
     {% endcall %}
     {% call field('rule-comment', 'Comment') %}

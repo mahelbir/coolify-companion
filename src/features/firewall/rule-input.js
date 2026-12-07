@@ -6,6 +6,7 @@ import {isAddressOrCidr} from './ufw-status.js';
 export const UFW_COMMAND = 'ufw';
 export const RULE_ACTIONS = Object.freeze(['allow', 'deny', 'reject', 'limit']);
 export const RULE_PROTOCOLS = Object.freeze(['tcp', 'udp', 'any']);
+export const ADDRESS_LOOKUP_URL = 'https://icanhazip.com';
 const MAX_COMMENT_LENGTH = 64;
 const MAX_RULE_NUMBER = 100000;
 const COMMENT_PATTERN = /^(?:[A-Za-z0-9][\w .,:;@()/+=-]*)?$/;

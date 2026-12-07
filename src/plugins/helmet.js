@@ -1,5 +1,6 @@
 import helmet from '@fastify/helmet';
 import fp from 'fastify-plugin';
+import {ADDRESS_LOOKUP_URL} from '../features/firewall/rule-input.js';
 
 export default fp(
   async function helmetPlugin(fastify) {
@@ -14,7 +15,7 @@ export default fp(
           'style-src-attr': ["'unsafe-inline'"],
           'img-src': ["'self'", 'data:'],
           'font-src': ["'self'"],
-          'connect-src': ["'self'"],
+          'connect-src': ["'self'", ADDRESS_LOOKUP_URL],
           'object-src': ["'none'"],
           'base-uri': ["'none'"],
           'form-action': ["'self'"],

@@ -2,6 +2,7 @@ import {StatusCodes} from 'http-status-codes';
 import {config} from '../../config/index.js';
 import {UFW_MANAGER_URL} from '../../features/firewall/detection.js';
 import {
+  ADDRESS_LOOKUP_URL,
   bulkDeleteInputSchema,
   deleteInputSchema,
   ruleInputSchema,
@@ -47,6 +48,7 @@ export default async function firewallRoutes(fastify, opts) {
       title: 'Firewall',
       ufwManagerUrl: UFW_MANAGER_URL,
       ufwManagerImage: config.ufwManagerImage,
+      addressLookupUrl: ADDRESS_LOOKUP_URL,
       ...(await service.getPage()),
     });
   });

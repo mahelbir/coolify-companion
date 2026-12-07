@@ -1,6 +1,12 @@
 import {expect, test} from '@playwright/test';
+import {ADDRESS_LOOKUP_URL} from '../../src/features/firewall/rule-input.js';
 
 const OFFICE_SOURCE = '192.168.10.0/24';
+const LOOKED_UP_ADDRESS = '203.0.113.7';
+
+function isAddressLookup(url) {
+  return url.origin === ADDRESS_LOOKUP_URL;
+}
 
 test.describe.configure({mode: 'serial'});
 
@@ -45,6 +51,34 @@ test('offers symlinked templates and leaves out the ones others can write', asyn
   await expect(form.getByRole('button', {name: 'web'})).toBeVisible();
   await expect(form.getByRole('button', {name: 'insecure'})).toHaveCount(0);
   await expect(form).toContainText('Left out insecure');
+});
+
+test('fills the source with the address the lookup returns', async ({page}) => {
+  await page.route(isAddressLookup, route =>
+    route.fulfill({
+      body: `${LOOKED_UP_ADDRESS}\n`,
+      headers: {'access-control-allow-origin': '*'},
+    }),
+  );
+  await page.goto('/firewall');
+  const form = page.locator('form[hx-post="/firewall/rules"]');
+  const meButton = form.getByRole('button', {name: 'Me', exact: true});
+  await meButton.click();
+  await expect(form.getByRole('textbox', {name: 'Source'})).toHaveValue(
+    LOOKED_UP_ADDRESS,
+  );
+  await expect(meButton).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('says so when the address lookup fails', async ({page}) => {
+  await page.route(isAddressLookup, route => route.abort());
+  await page.goto('/firewall');
+  const form = page.locator('form[hx-post="/firewall/rules"]');
+  await form.getByRole('button', {name: 'Me', exact: true}).click();
+  await expect(
+    page.getByText('Your IP address could not be read.'),
+  ).toBeVisible();
+  await expect(form.getByRole('textbox', {name: 'Source'})).toHaveValue('');
 });
 
 test('keeps the form when UFW input is invalid', async ({page}) => {

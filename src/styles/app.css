@@ -56,6 +56,7 @@
 
 :is(
   button.htmx-request,
+  button[aria-busy='true'],
   form.htmx-request button[type='submit'],
   .confirm-action.htmx-request > button
 ) {
