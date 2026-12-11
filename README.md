@@ -3,7 +3,8 @@
 A small web panel that runs next to [Coolify](https://coolify.io) and handles server chores Coolify leaves out.
 
 - **Updates**: checks the images of the resources you pick on a schedule and redeploys the resource through the
-  Coolify API when a newer image is out.
+  Coolify API when a newer image is out. It also shows a newer version tag, such as `v5` while the resource runs `v4`;
+  changing the tag in Coolify stays your call.
 - **Backups**: fills a "ready" folder for your off-site backup tool (Duplicati, restic, rclone, …). It hard-links
   finished Coolify database backups into it and takes consistent snapshots of SQLite databases in the resources you
   pick.

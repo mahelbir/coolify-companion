@@ -138,6 +138,10 @@ describe('list view', () => {
           checkedAt: new Date().toISOString(),
           result: 'error',
           message: 'pull denied',
+          tagChecks: [
+            {image: 'ghcr.io/org/web:1', result: 'newer', tag: '2'},
+            {image: 'postgres:17', result: 'incomparable', tag: ''},
+          ],
         },
       },
       links: new Map([['p1', 'https://coolify.example.com/x']]),
@@ -171,6 +175,19 @@ describe('list view', () => {
     expect(html).toContain('hx-trigger="every 2s"');
     expect(html).toContain('Checking…');
     expect(html).toContain('hx-vals="{&quot;key&quot;:&quot;p1&quot;}"');
+  });
+
+  it('shows a newer tag of a checked image with a dismiss button', () => {
+    const html = renderList();
+    expect(html).toContain('2 available');
+    expect(html).not.toContain('Can&#39;t check for new versions');
+    expect(html).toContain('hx-post="/updates/resources/tag-checks/dismiss"');
+    expect(html).toContain(
+      '{&quot;key&quot;:&quot;p1&quot;,&quot;image&quot;:&quot;ghcr.io/org/web:1&quot;,&quot;result&quot;:&quot;newer&quot;,&quot;tag&quot;:&quot;2&quot;}',
+    );
+    expect(html).toContain(
+      'aria-label="Dismiss 2 available for ghcr.io/org/web:1"',
+    );
   });
 });
 
@@ -219,6 +236,26 @@ describe('POST /updates', () => {
 
   it('validates the body', async () => {
     const response = await post('/updates/resources/check', {});
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('refuses to dismiss a notice of a resource that is not running', async () => {
+    const response = await post('/updates/resources/tag-checks/dismiss', {
+      key: 'missing',
+      image: 'postgres:16',
+      result: 'newer',
+      tag: '17',
+    });
+    expect(response.statusCode).toBe(204);
+    expect(readToast(response).message).toMatch(/not running/);
+  });
+
+  it('dismisses only a newer tag or a tag it cannot compare', async () => {
+    const response = await post('/updates/resources/tag-checks/dismiss', {
+      key: 'p1',
+      image: 'postgres:16',
+      result: 'error',
+    });
     expect(response.statusCode).toBe(400);
   });
 });

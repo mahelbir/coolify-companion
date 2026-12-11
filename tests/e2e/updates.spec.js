@@ -112,6 +112,22 @@ test('keeps a resource whose tag has not moved', async ({page}) => {
   const row = getRow(page, 'shop-db');
   await row.getByRole('button', {name: 'Check now'}).click();
   await expect(row).toContainText('Up to date', {timeout: CHECK_TIMEOUT_MS});
+  await expect(row).toContainText('Could not list tags');
+});
+
+test('dismisses the notice of a tag it cannot compare', async ({page}) => {
+  await page.goto('/updates?q=storefront');
+  const row = getRow(page, 'storefront');
+  const notice = row.getByText("Can't check for new versions");
+  await row.getByRole('button', {name: 'Check now'}).click();
+  await expect(notice).toBeVisible({timeout: CHECK_TIMEOUT_MS});
+  await row
+    .getByRole('button', {name: /^Dismiss Can't check for new versions/})
+    .click();
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await expect(getRow(page, 'storefront')).toBeVisible();
+  await expect(notice).toHaveCount(0);
 });
 
 test('locks a resource whose image was built on the server', async ({page}) => {

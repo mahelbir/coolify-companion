@@ -1,10 +1,13 @@
-import {groupBy, Semaphore, uniq, uniqBy} from 'es-toolkit';
+import {groupBy, partition, Semaphore, uniq, uniqBy} from 'es-toolkit';
 import {describeTokenCheck} from '../../lib/coolify.js';
 import {groupResources} from '../../lib/docker.js';
+import {parseImageReference} from '../../lib/image-reference.js';
 import {hasDigest, ImageOrigin, isBuiltByCoolify} from './images.js';
 import {isDue} from './schedule.js';
+import {toTagListUrl} from './registry-tags.js';
 import {isServiceExcluded} from './settings-schema.js';
-import {CheckResult} from './state-schema.js';
+import {CheckResult, TagCheckResult} from './state-schema.js';
+import {checkTagVersion, hasTagVersion} from './tags.js';
 
 export const REGISTRY_LIMIT = 4;
 export const DEPLOY_LIMIT = 3;
@@ -125,17 +128,13 @@ function describeFailures(failures) {
     .join('\n');
 }
 
-async function runPool(items, size, work) {
-  const queue = [...items];
-  const workers = Array.from(
-    {length: Math.min(size, queue.length)},
-    async () => {
-      while (queue.length > 0) {
-        await work(queue.shift());
-      }
-    },
-  );
-  await Promise.all(workers);
+async function runLimited(semaphore, work) {
+  await semaphore.acquire();
+  try {
+    return await work();
+  } finally {
+    semaphore.release();
+  }
 }
 
 export function createUpdateChecker({
@@ -145,6 +144,7 @@ export function createUpdateChecker({
   readImageDigests,
   readConfiguredImage,
   readRegistryDigest,
+  listRegistryTags,
   pullImage,
   deploy,
   verifyToken,
@@ -159,6 +159,7 @@ export function createUpdateChecker({
   onError = () => {},
 }) {
   const checkingKeys = new Set();
+  const registrySemaphore = new Semaphore(registryLimit);
   const deploySemaphore = new Semaphore(deployLimit);
   const deploysInFlight = new Map();
 
@@ -166,7 +167,7 @@ export function createUpdateChecker({
     key,
     at,
     result,
-    {message = '', deployDigests = [], checkedImageIds} = {},
+    {message = '', deployDigests = [], checkedImageIds, tagChecks} = {},
   ) {
     return writeRecord(key, {
       checkedAt: new Date(at).toISOString(),
@@ -174,6 +175,7 @@ export function createUpdateChecker({
       message,
       deployDigests,
       ...(checkedImageIds && {checkedImageIds}),
+      ...(tagChecks && {tagChecks}),
     });
   }
 
@@ -187,17 +189,11 @@ export function createUpdateChecker({
 
   function deployOnce(uuid) {
     if (!deploysInFlight.has(uuid)) {
-      const run = async () => {
-        await deploySemaphore.acquire();
-        try {
-          return await deploy(uuid);
-        } finally {
-          deploySemaphore.release();
-        }
-      };
       deploysInFlight.set(
         uuid,
-        run().finally(() => deploysInFlight.delete(uuid)),
+        runLimited(deploySemaphore, () => deploy(uuid)).finally(() =>
+          deploysInFlight.delete(uuid),
+        ),
       );
     }
     return deploysInFlight.get(uuid);
@@ -225,20 +221,62 @@ export function createUpdateChecker({
 
   async function readLatestDigests(candidates) {
     const outcomes = new Map();
-    await runPool(
-      Object.entries(groupBy(candidates, candidate => candidate.reference)),
-      registryLimit,
-      async ([reference]) => {
+    await Promise.all(
+      uniq(candidates.map(({reference}) => reference)).map(async reference => {
         try {
           outcomes.set(reference, {
-            latestDigest: await readRegistryDigest(reference),
+            latestDigest: await runLimited(registrySemaphore, () =>
+              readRegistryDigest(reference),
+            ),
           });
         } catch (error) {
           outcomes.set(reference, {error: error.message});
         }
-      },
+      }),
     );
     return outcomes;
+  }
+
+  async function readTagChecks(candidates) {
+    const [versionedReferences, unversionedReferences] = partition(
+      uniq(candidates.map(({reference}) => reference)),
+      reference => hasTagVersion(parseImageReference(reference).tag),
+    );
+    const tagChecks = new Map(
+      unversionedReferences.map(reference => [
+        reference,
+        {result: TagCheckResult.INCOMPARABLE, tag: '', message: ''},
+      ]),
+    );
+    await Promise.all(
+      Object.values(
+        groupBy(versionedReferences, reference => toTagListUrl(reference).href),
+      ).map(async group => {
+        try {
+          const registryTags = await runLimited(registrySemaphore, () =>
+            listRegistryTags(group[0]),
+          );
+          for (const reference of group) {
+            tagChecks.set(reference, {
+              ...checkTagVersion(
+                parseImageReference(reference).tag,
+                registryTags,
+              ),
+              message: '',
+            });
+          }
+        } catch (error) {
+          for (const reference of group) {
+            tagChecks.set(reference, {
+              result: TagCheckResult.ERROR,
+              tag: '',
+              message: error.message,
+            });
+          }
+        }
+      }),
+    );
+    return tagChecks;
   }
 
   function createRunPuller() {
@@ -257,7 +295,11 @@ export function createUpdateChecker({
     };
   }
 
-  async function settleResource(resource, candidates, {outcomes, at, pull}) {
+  async function settleResource(
+    resource,
+    candidates,
+    {outcomes, tagChecks, at, pull},
+  ) {
     const failures = [];
     const newerImages = [];
     for (const candidate of candidates) {
@@ -287,10 +329,18 @@ export function createUpdateChecker({
     const checkedImageIds = uniq(
       candidates.flatMap(candidate => candidate.imageIds),
     );
-    if (isDeployPending) {
-      return record(resource.key, at, CheckResult.OUTDATED, {
-        message: joinMessages(DEPLOY_PENDING_MESSAGE, failureMessage),
+    const resourceTagChecks = uniq(
+      candidates.map(({reference}) => reference),
+    ).map(image => ({image, ...tagChecks.get(image)}));
+    const save = (result, options = {}) =>
+      record(resource.key, at, result, {
+        ...options,
         checkedImageIds,
+        tagChecks: resourceTagChecks,
+      });
+    if (isDeployPending) {
+      return save(CheckResult.OUTDATED, {
+        message: joinMessages(DEPLOY_PENDING_MESSAGE, failureMessage),
       });
     }
     const pulls = await Promise.all(
@@ -298,13 +348,12 @@ export function createUpdateChecker({
     );
     const pullFailures = pulls.filter(({message}) => message !== undefined);
     if (pullFailures.length > 0) {
-      return record(resource.key, at, CheckResult.ERROR, {
+      return save(CheckResult.ERROR, {
         message: joinMessages(
           NEWER_IMAGE_MESSAGE,
           describeFailures(pullFailures),
           failureMessage,
         ),
-        checkedImageIds,
       });
     }
     const pulledIds = new Map(
@@ -322,22 +371,18 @@ export function createUpdateChecker({
         result = CheckResult.ERROR;
         message = `Newer image found, but the deploy failed: ${error.message}`;
       }
-      return record(resource.key, at, result, {
+      return save(result, {
         message: joinMessages(message, failureMessage),
         deployDigests:
           result === CheckResult.DEPLOY_QUEUED
             ? uniq(deployedImages.map(({digest}) => digest))
             : [],
-        checkedImageIds,
       });
     }
     if (failures.length > 0) {
-      return record(resource.key, at, CheckResult.ERROR, {
-        message: failureMessage,
-        checkedImageIds,
-      });
+      return save(CheckResult.ERROR, {message: failureMessage});
     }
-    return record(resource.key, at, CheckResult.UP_TO_DATE, {checkedImageIds});
+    return save(CheckResult.UP_TO_DATE);
   }
 
   async function checkResources(resources, at) {
@@ -370,13 +415,17 @@ export function createUpdateChecker({
           }),
         ),
       );
-      const outcomes = await readLatestDigests(candidates);
+      const [outcomes, tagChecks] = await Promise.all([
+        readLatestDigests(candidates),
+        readTagChecks(candidates),
+      ]);
       const byResource = groupBy(candidates, ({resourceKey}) => resourceKey);
       const pull = createRunPuller();
       await Promise.all(
         resources.map(resource =>
           settleResource(resource, byResource[resource.key], {
             outcomes,
+            tagChecks,
             at,
             pull,
           }),

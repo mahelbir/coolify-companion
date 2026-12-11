@@ -1,3 +1,4 @@
+import {Mutex} from 'es-toolkit';
 import {StatusCodes} from 'http-status-codes';
 import {z} from 'zod';
 import {
@@ -6,9 +7,11 @@ import {
   updateChecker,
 } from '../../features/updates/service.js';
 import {
+  addDismissedTagCheck,
   UPDATE_FILTER_KEYS,
   UPDATE_FILTERS,
 } from '../../features/updates/rows.js';
+import {DISMISSIBLE_TAG_CHECK_RESULTS} from '../../features/updates/settings-schema.js';
 import {
   buildResourceList,
   readResourceListQuery,
@@ -32,6 +35,9 @@ const MAX_SERVICE_LIST_LENGTH = 4096;
 const LOCKED_MESSAGE =
   'Every image of this resource is built locally and cannot be pulled.';
 const MISSING_MESSAGE = 'This resource is not running anymore.';
+const TAG_CHECK_DISMISSED_MESSAGE = 'Notice dismissed.';
+const MAX_IMAGE_LENGTH = 512;
+const MAX_TAG_LENGTH = 128;
 
 const resourceKeyField = z.string().trim().min(1).max(512);
 
@@ -56,6 +62,12 @@ const groupBodySchema = z.object({
 const intervalBodySchema = z.object({
   key: resourceKeyField,
   interval: z.string().max(64).default(''),
+});
+const tagCheckBodySchema = z.object({
+  key: resourceKeyField,
+  image: z.string().min(1).max(MAX_IMAGE_LENGTH),
+  result: z.enum(DISMISSIBLE_TAG_CHECK_RESULTS),
+  tag: z.string().max(MAX_TAG_LENGTH).default(''),
 });
 
 const listOptions = {
@@ -112,6 +124,8 @@ function patchResource(key, patch) {
 }
 
 export default async function updatesRoutes(fastify) {
+  const dismissMutex = new Mutex();
+
   fastify.get('/', async (request, reply) =>
     renderList(
       request,
@@ -219,6 +233,28 @@ export default async function updatesRoutes(fastify) {
       await patchResource(key, {interval: parsed.data});
       reply.toast('success', `Checks every ${parsed.data}.`);
       return reply.code(StatusCodes.NO_CONTENT).send();
+    },
+  );
+
+  fastify.post(
+    '/resources/tag-checks/dismiss',
+    {schema: {body: tagCheckBodySchema}},
+    async (request, reply) => {
+      const {key, ...tagCheck} = request.body;
+      await dismissMutex.acquire();
+      try {
+        const row = await findRow(key);
+        if (!row || row.isLocked) {
+          return rejectRow(reply, row);
+        }
+        await patchResource(key, {
+          dismissedTagChecks: addDismissedTagCheck(row, tagCheck),
+        });
+      } finally {
+        dismissMutex.release();
+      }
+      reply.toast('success', TAG_CHECK_DISMISSED_MESSAGE);
+      return reply.page(ROW_TEMPLATE, {row: await findRow(key)});
     },
   );
 

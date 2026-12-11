@@ -9,12 +9,27 @@ export const CheckResult = Object.freeze({
   ERROR: 'error',
 });
 
+export const TagCheckResult = Object.freeze({
+  NEWER: 'newer',
+  CURRENT: 'current',
+  INCOMPARABLE: 'incomparable',
+  ERROR: 'error',
+});
+
+const tagCheckSchema = z.object({
+  image: z.string(),
+  result: z.enum(Object.values(TagCheckResult)),
+  tag: z.string().default(''),
+  message: z.string().default(''),
+});
+
 const recordSchema = z.object({
   checkedAt: z.string(),
   result: z.enum(Object.values(CheckResult)),
   message: z.string().default(''),
   deployDigests: z.array(z.string()).default([]),
   checkedImageIds: z.array(z.string()).optional(),
+  tagChecks: z.array(tagCheckSchema).default([]),
 });
 
 const runErrorSchema = z.object({

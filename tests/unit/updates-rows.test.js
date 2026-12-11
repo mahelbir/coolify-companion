@@ -1,12 +1,16 @@
 import {describe, expect, it} from 'vitest';
 import {
+  addDismissedTagCheck,
   buildUpdateRows,
   describeStatus,
   toRowId,
   UPDATE_FILTERS,
 } from '../../src/features/updates/rows.js';
 import {ImageOrigin} from '../../src/features/updates/images.js';
-import {CheckResult} from '../../src/features/updates/state-schema.js';
+import {
+  CheckResult,
+  TagCheckResult,
+} from '../../src/features/updates/state-schema.js';
 
 function makeContainer(
   project,
@@ -91,6 +95,7 @@ describe('buildUpdateRows', () => {
         tickedServices: ['web', 'migrate'],
         isLocked: false,
         isIncluded: true,
+        tagNotice: null,
       },
       {
         image: 'postgres:17',
@@ -98,6 +103,7 @@ describe('buildUpdateRows', () => {
         tickedServices: ['db'],
         isLocked: false,
         isIncluded: false,
+        tagNotice: null,
       },
     ]);
     expect(shop.hasImageChoice).toBe(true);
@@ -181,6 +187,118 @@ describe('buildUpdateRows', () => {
   it('shows a running check', () => {
     const rows = build({isChecking: key => key === 'p3'});
     expect(rows[2].status).toMatchObject({type: 'running', label: 'Checking…'});
+  });
+
+  it('shows what the last check found about newer tags', () => {
+    const tagChecks = [
+      {image: 'web:latest', result: TagCheckResult.INCOMPARABLE, tag: ''},
+      {image: 'postgres:17', result: TagCheckResult.NEWER, tag: '18'},
+    ];
+    const records = {
+      p1: {
+        checkedAt: '2026-01-01T00:00:00.000Z',
+        result: CheckResult.UP_TO_DATE,
+        tagChecks,
+      },
+    };
+    const [shop] = build({resources: {p1: {isEnabled: true}}, records});
+    expect(build({records})[0].images[1].tagNotice).toBeNull();
+    expect(shop.images.map(image => image.tagNotice)).toEqual([
+      expect.objectContaining({
+        result: TagCheckResult.INCOMPARABLE,
+        tag: '',
+        label: "Can't check for new versions",
+        isDismissible: true,
+      }),
+      expect.objectContaining({
+        result: TagCheckResult.NEWER,
+        tag: '18',
+        label: '18 available',
+        isDismissible: true,
+      }),
+    ]);
+  });
+
+  it('hides a dismissed notice until the check finds something else', () => {
+    const buildWithTag = tag =>
+      build({
+        resources: {
+          p1: {
+            isEnabled: true,
+            dismissedTagChecks: [
+              {image: 'postgres:17', result: TagCheckResult.NEWER, tag: '18'},
+            ],
+          },
+        },
+        records: {
+          p1: {
+            checkedAt: '2026-01-01T00:00:00.000Z',
+            result: CheckResult.UP_TO_DATE,
+            tagChecks: [
+              {image: 'postgres:17', result: TagCheckResult.NEWER, tag},
+            ],
+          },
+        },
+      })[0].images[1].tagNotice;
+    expect(buildWithTag('18')).toBeNull();
+    expect(buildWithTag('19')).toMatchObject({label: '19 available'});
+  });
+
+  it('keeps one dismissed notice per image of the resource', () => {
+    const [shop] = build({
+      resources: {
+        p1: {
+          isEnabled: true,
+          dismissedTagChecks: [
+            {image: 'postgres:17', result: TagCheckResult.NEWER, tag: '18'},
+            {image: 'gone:1', result: TagCheckResult.NEWER, tag: '2'},
+          ],
+        },
+      },
+    });
+    expect(
+      addDismissedTagCheck(shop, {
+        image: 'postgres:17',
+        result: TagCheckResult.NEWER,
+        tag: '19',
+      }),
+    ).toEqual([
+      {image: 'postgres:17', result: TagCheckResult.NEWER, tag: '19'},
+    ]);
+    expect(
+      addDismissedTagCheck(shop, {
+        image: 'web:latest',
+        result: TagCheckResult.INCOMPARABLE,
+        tag: '',
+      }),
+    ).toEqual([
+      {image: 'postgres:17', result: TagCheckResult.NEWER, tag: '18'},
+      {image: 'web:latest', result: TagCheckResult.INCOMPARABLE, tag: ''},
+    ]);
+  });
+
+  it('shows a failed tag list without a way to dismiss it', () => {
+    const [shop] = build({
+      records: {
+        p1: {
+          checkedAt: '2026-01-01T00:00:00.000Z',
+          result: CheckResult.UP_TO_DATE,
+          tagChecks: [
+            {
+              image: 'web:latest',
+              result: TagCheckResult.ERROR,
+              tag: '',
+              message: 'Could not list tags: HTTP 404',
+            },
+          ],
+        },
+      },
+    });
+    expect(shop.images[0].tagNotice).toMatchObject({
+      label: 'Could not list tags',
+      hint: 'Could not list tags: HTTP 404',
+      isDismissible: false,
+    });
   });
 
   it('feeds the filters', () => {

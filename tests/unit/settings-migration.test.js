@@ -34,6 +34,7 @@ describe('moving per-service state', () => {
         result: 'up-to-date',
         message: '',
         deployDigests: [],
+        tagChecks: [],
       },
     });
   });
@@ -103,12 +104,14 @@ describe('moving per-service settings', () => {
           interval: '6h',
           excludedServices: [],
           onlyServices: ['web'],
+          dismissedTagChecks: [],
         },
         p2: {
           isEnabled: false,
           interval: '1d',
           excludedServices: [],
           onlyServices: ['app'],
+          dismissedTagChecks: [],
         },
       },
     });

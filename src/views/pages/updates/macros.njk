@@ -13,10 +13,26 @@
 </div>
 {% endmacro %}
 
-{% macro imageLabel(image, hasSeveralImages) %}
+{% macro tagNotice(row, image) %}
+{% set notice = image.tagNotice %}
+<div class="flex min-w-0 items-center gap-1">
+  {{ statusBadge(notice.type, notice.label, notice.hint, 'sm') }}
+  {% if notice.isDismissible %}
+  <button type="button" aria-label="Dismiss {{ notice.label }} for {{ image.image }}" title="Dismiss"
+    class="flex size-5 shrink-0 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-black/5 hover:text-neutral-700 dark:text-fg-faint dark:hover:bg-white/[0.06] dark:hover:text-fg"
+    hx-post="/updates/resources/tag-checks/dismiss" hx-vals="{{ {key: row.key, image: image.image, result: notice.result, tag: notice.tag} | dump }}"
+    hx-target="#{{ row.id }}" hx-swap="outerHTML">
+    {{ icon('x', 'size-3') }}
+  </button>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro imageLabel(row, image) %}
 <div class="min-w-0">
   {{ middleTruncate(image.image, 'font-mono text-[11px] text-neutral-600 dark:text-fg-dim') }}
-  {% if hasSeveralImages %}<div class="truncate text-[11px] text-neutral-500 dark:text-fg-faint">{{ image.services | join(', ') }}{% if image.isLocked %} · built locally{% endif %}</div>{% endif %}
+  {% if row.images.length > 1 %}<div class="truncate text-[11px] text-neutral-500 dark:text-fg-faint">{{ image.services | join(', ') }}{% if image.isLocked %} · built locally{% endif %}</div>{% endif %}
+  {% if image.tagNotice %}{{ tagNotice(row, image) }}{% endif %}
 </div>
 {% endmacro %}
 
@@ -28,13 +44,13 @@
   <div class="flex min-w-0 items-start gap-2" title="{{ 'Built locally: the image cannot be pulled' if image.isLocked else '' }}">
     {% if not image.isLocked %}{% for service in image.services %}<input type="hidden" name="shownServices" value="{{ service }}">{% endfor %}{% endif %}
     {{ checkbox(row.id + '-image-' + loop.index, 'services', image.isIncluded and not image.isLocked, '', image.isLocked, {'aria-label': 'Check ' + image.image}, image.tickedServices | join(',')) }}
-    {{ imageLabel(image, row.images.length > 1) }}
+    {{ imageLabel(row, image) }}
   </div>
   {% endfor %}
 </form>
 {% else %}
 <div class="flex min-w-0 flex-col gap-1.5" data-label="Images">
-  {% for image in row.images %}{{ imageLabel(image, row.images.length > 1) }}{% endfor %}
+  {% for image in row.images %}{{ imageLabel(row, image) }}{% endfor %}
 </div>
 {% endif %}
 {% endmacro %}

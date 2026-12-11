@@ -1,28 +1,27 @@
 import {readFile} from 'node:fs/promises';
 import {toHostPath} from '../../lib/host-fs.js';
+import {
+  DOCKER_HUB_HOST,
+  parseImageReference,
+} from '../../lib/image-reference.js';
 
 export const DOCKER_CONFIG_PATH = '/root/.docker/config.json';
-const DOCKER_HUB = 'docker.io';
 const DOCKER_HUB_ALIASES = new Set([
-  'docker.io',
+  DOCKER_HUB_HOST,
   'index.docker.io',
   'registry-1.docker.io',
 ]);
 
 export function getRegistryHost(reference) {
-  const [first, ...rest] = String(reference).split('/');
-  const isHost =
-    rest.length > 0 &&
-    (first.includes('.') || first.includes(':') || first === 'localhost');
-  return isHost ? first.toLowerCase() : DOCKER_HUB;
+  return parseImageReference(reference).host;
 }
 
-function normalizeHost(key) {
+export function normalizeRegistryHost(key) {
   const host = key
     .replace(/^[a-z]+:\/\//i, '')
     .split('/')[0]
     .toLowerCase();
-  return DOCKER_HUB_ALIASES.has(host) ? DOCKER_HUB : host;
+  return DOCKER_HUB_ALIASES.has(host) ? DOCKER_HUB_HOST : host;
 }
 
 function decodeAuth(encoded) {
@@ -38,10 +37,10 @@ function decodeAuth(encoded) {
 }
 
 export function findRegistryAuth(dockerConfig, reference) {
-  const host = getRegistryHost(reference);
+  const host = normalizeRegistryHost(getRegistryHost(reference));
   const auths = dockerConfig?.auths ?? {};
   for (const [key, entry] of Object.entries(auths)) {
-    if (normalizeHost(key) !== host || !entry?.auth) {
+    if (normalizeRegistryHost(key) !== host || !entry?.auth) {
       continue;
     }
     const credentials = decodeAuth(entry.auth);

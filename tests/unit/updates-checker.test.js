@@ -10,7 +10,10 @@ import {
   withConfiguredImages,
 } from '../../src/features/updates/checker.js';
 import {ImageOrigin} from '../../src/features/updates/images.js';
-import {CheckResult} from '../../src/features/updates/state-schema.js';
+import {
+  CheckResult,
+  TagCheckResult,
+} from '../../src/features/updates/state-schema.js';
 
 const NOW = Date.parse('2026-01-02T00:00:00Z');
 
@@ -79,12 +82,15 @@ function createHarness({
   failPulls = [],
   pulledIds = {},
   failDeploys = [],
+  registryTags = {},
+  failTagLists = [],
   waitMs = 0,
   recordWaitMs = 0,
 }) {
   const written = {};
   const checkingWhileWritten = {};
   const tokenErrors = [];
+  const tagLists = [];
   const reads = [];
   const pulls = [];
   const deploys = [];
@@ -118,6 +124,18 @@ function createHarness({
         throw new Error('registry read failed');
       }
       return latestDigests[reference] ?? `sha256:old-${reference}`;
+    },
+    listRegistryTags: async reference => {
+      const repository = reference.split(':')[0];
+      tagLists.push(repository);
+      active.reads += 1;
+      active.maxReads = Math.max(active.maxReads, active.reads);
+      await delay(waitMs);
+      active.reads -= 1;
+      if (failTagLists.includes(repository)) {
+        throw new Error('Could not list tags: HTTP 404');
+      }
+      return registryTags[repository] ?? [];
     },
     pullImage: async reference => {
       pulls.push(reference);
@@ -166,6 +184,7 @@ function createHarness({
     written,
     checkingWhileWritten,
     tokenErrors,
+    tagLists,
     reads,
     pulls,
     deploys,
@@ -328,6 +347,59 @@ describe('createUpdateChecker', () => {
     });
     expect(harness.tokenErrors).toEqual([null]);
     expect(harness.checker.isChecking('p1')).toBe(false);
+  });
+
+  it('records the newest tag of each image and lists each repository once', async () => {
+    const containers = [
+      makeContainer('p1', 'web', {image: 'app:v4'}),
+      makeContainer('p1', 'cache', {image: 'redis:latest'}),
+      makeContainer('p2', 'app', {image: 'app:v3'}),
+      makeContainer('p3', 'db', {image: 'postgres:16'}),
+      makeContainer('p4', 'db', {image: 'library/postgres:16'}),
+    ];
+    const harness = createHarness({
+      containers,
+      registryTags: {app: ['v3', 'v4', 'v5', 'latest'], postgres: ['16']},
+    });
+    await harness.checker.runScheduled();
+    expect(harness.tagLists.sort()).toEqual(['app', 'postgres']);
+    expect(harness.written.p1.tagChecks).toEqual([
+      {image: 'app:v4', result: TagCheckResult.NEWER, tag: 'v5', message: ''},
+      {
+        image: 'redis:latest',
+        result: TagCheckResult.INCOMPARABLE,
+        tag: '',
+        message: '',
+      },
+    ]);
+    expect(harness.written.p2.tagChecks).toEqual([
+      {image: 'app:v3', result: TagCheckResult.NEWER, tag: 'v5', message: ''},
+    ]);
+    expect(harness.written.p3.tagChecks).toEqual([
+      {
+        image: 'postgres:16',
+        result: TagCheckResult.INCOMPARABLE,
+        tag: '',
+        message: '',
+      },
+    ]);
+  });
+
+  it('keeps the check result when the tags cannot be listed', async () => {
+    const containers = [makeContainer('p1', 'db', {image: 'postgres:16'})];
+    const harness = createHarness({containers, failTagLists: ['postgres']});
+    await harness.checker.runScheduled();
+    expect(harness.written.p1).toMatchObject({
+      result: CheckResult.UP_TO_DATE,
+      tagChecks: [
+        {
+          image: 'postgres:16',
+          result: TagCheckResult.ERROR,
+          tag: '',
+          message: 'Could not list tags: HTTP 404',
+        },
+      ],
+    });
   });
 
   it('never checks a locked, excluded or disabled service', async () => {
@@ -663,6 +735,7 @@ describe('createUpdateChecker', () => {
     const harness = createHarness({containers, latestDigests, waitMs: 5});
     await harness.checker.runScheduled();
     expect(harness.reads).toHaveLength(12);
+    expect(harness.tagLists).toHaveLength(12);
     expect(harness.deploys).toHaveLength(12);
     expect(harness.active.maxReads).toBeLessThanOrEqual(REGISTRY_LIMIT);
     expect(harness.active.maxReads).toBeGreaterThan(1);

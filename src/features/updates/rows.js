@@ -1,8 +1,12 @@
 import {createHash} from 'node:crypto';
 import {groupBy} from 'es-toolkit';
 import {collectResources, isLockedContainer} from './checker.js';
-import {getResourceSettings, isServiceExcluded} from './settings-schema.js';
-import {CheckResult} from './state-schema.js';
+import {
+  DISMISSIBLE_TAG_CHECK_RESULTS,
+  getResourceSettings,
+  isServiceExcluded,
+} from './settings-schema.js';
+import {CheckResult, TagCheckResult} from './state-schema.js';
 
 const ROW_ID_LENGTH = 16;
 
@@ -33,6 +37,56 @@ const STATUS_BY_RESULT = Object.freeze({
   [CheckResult.DEPLOY_QUEUED]: {type: 'success', label: 'Deploy queued'},
   [CheckResult.ERROR]: {type: 'error', label: 'Error'},
 });
+
+const TAG_NOTICE_BY_RESULT = Object.freeze({
+  [TagCheckResult.NEWER]: ({tag}) => ({
+    type: 'warning',
+    label: `${tag} available`,
+    hint: `A newer version is out: ${tag}`,
+  }),
+  [TagCheckResult.INCOMPARABLE]: () => ({
+    type: 'neutral',
+    label: "Can't check for new versions",
+    hint: 'The tag has no version number, or no other tag in the registry has its form.',
+  }),
+  [TagCheckResult.ERROR]: ({message}) => ({
+    type: 'error',
+    label: 'Could not list tags',
+    hint: message,
+  }),
+});
+
+export function describeTagNotice(tagCheck, dismissedTagChecks) {
+  const describe = tagCheck && TAG_NOTICE_BY_RESULT[tagCheck.result];
+  if (!describe) {
+    return null;
+  }
+  const isDismissed = dismissedTagChecks.some(
+    dismissed =>
+      dismissed.image === tagCheck.image &&
+      dismissed.result === tagCheck.result &&
+      dismissed.tag === tagCheck.tag,
+  );
+  if (isDismissed) {
+    return null;
+  }
+  return {
+    result: tagCheck.result,
+    tag: tagCheck.tag,
+    isDismissible: DISMISSIBLE_TAG_CHECK_RESULTS.includes(tagCheck.result),
+    ...describe(tagCheck),
+  };
+}
+
+export function addDismissedTagCheck(row, tagCheck) {
+  const images = new Set(row.images.map(({image}) => image));
+  return [
+    ...row.dismissedTagChecks.filter(
+      dismissed => dismissed.image !== tagCheck.image,
+    ),
+    tagCheck,
+  ].filter(dismissed => images.has(dismissed.image));
+}
 
 export function toRowId(key) {
   const digest = createHash('sha256').update(key).digest('hex');
@@ -73,14 +127,23 @@ export function toImageGroups(services, {setting, imageOrigins, record}) {
       const includedNames = names.filter(
         name => !isServiceExcluded(setting, name),
       );
+      const isLocked = group.every(service =>
+        isLockedContainer(service, {imageOrigins, record}),
+      );
+      const isIncluded = includedNames.length > 0;
+      const tagCheck = (record?.tagChecks ?? []).find(
+        check => check.image === image,
+      );
       return {
         image,
         services: names,
-        tickedServices: includedNames.length > 0 ? includedNames : names,
-        isLocked: group.every(service =>
-          isLockedContainer(service, {imageOrigins, record}),
-        ),
-        isIncluded: includedNames.length > 0,
+        tickedServices: isIncluded ? includedNames : names,
+        isLocked,
+        isIncluded,
+        tagNotice:
+          isLocked || !isIncluded
+            ? null
+            : describeTagNotice(tagCheck, setting.dismissedTagChecks),
       };
     },
   );
@@ -128,6 +191,7 @@ export function buildUpdateRows({
       isEnabled,
       hasCheckedImage,
       excludedServices: setting.excludedServices,
+      dismissedTagChecks: setting.dismissedTagChecks,
       interval: setting.interval,
       isChecking: isRowChecking,
       result: isLocked ? null : (record?.result ?? null),

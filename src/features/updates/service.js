@@ -22,6 +22,7 @@ import {
   toImageOrigin,
 } from './images.js';
 import {readDockerConfig} from './registry-auth.js';
+import {listRegistryTags} from './registry-tags.js';
 import {buildUpdateRows} from './rows.js';
 
 const logger = createLogger('updates');
@@ -59,6 +60,8 @@ export const updateChecker = createUpdateChecker({
   readConfiguredImage,
   readRegistryDigest: reference =>
     readRegistryDigest({docker, readDockerConfig}, reference),
+  listRegistryTags: reference =>
+    listRegistryTags({readDockerConfig}, reference),
   pullImage: reference => puller.pull(reference),
   deploy,
   verifyToken: () => verifyToken(),
