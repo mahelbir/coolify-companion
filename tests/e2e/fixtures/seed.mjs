@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 const ORDER_COUNT = 50;
 const SETTLED_AGE_MS = 2 * 60 * 60 * 1000;
 const BACKUP_FILE =
-  '/seed/coolify-backups/databases/shop-db/pg-dump-shop-db.dmp';
+  '/seed/host-data/coolify/backups/databases/shop-db/pg-dump-shop-db.dmp';
 
 const database = new DatabaseSync('/seed/shopdb/app.db');
 database.exec(

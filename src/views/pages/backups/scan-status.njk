@@ -14,7 +14,6 @@
   <button type="button" class="button" hx-post="/backups/scan" hx-target="#scan-status" hx-swap="outerHTML"{% if isScanning %} disabled{% endif %}>
     {{ icon('search', 'size-3.5') }} Scan
   </button>
-  <span class="text-[11px] text-neutral-500 dark:text-fg-faint">A full scan can take minutes on a big server. Each row can scan its own resource.</span>
   {% if not isScanning and backups.scan and backups.scan.error %}
   {% set scanErrors = backups.scan.error.split('\n') %}
   <details class="w-full text-[11px]">

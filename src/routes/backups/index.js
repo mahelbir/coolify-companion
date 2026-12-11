@@ -19,6 +19,7 @@ import {
   startSnapshot,
 } from '../../features/backups/service.js';
 import {
+  COOLIFY_BACKUPS_PATH,
   findReadyPathProblems,
   normalizeHostPath,
 } from '../../features/backups/layout.js';
@@ -56,6 +57,13 @@ const LIST_REFRESH_EVENT = 'backups-refresh';
 const MAX_KEY_LENGTH = 512;
 const MAX_PATH_LENGTH = 4096;
 const MAX_DATABASES = 1000;
+const OVERVIEW_REFRESH_EVENT = 'backups-overview-refresh';
+const BACKUP_SOURCE_SETTINGS = Object.freeze([
+  'isCoolifyStagingEnabled',
+  'isVolumeScanEnabled',
+]);
+const READY_PATH_SAVED_MESSAGE = 'Ready folder saved.';
+const SOURCES_SAVED_MESSAGE = 'Backup settings saved.';
 const MISSING_MESSAGE = 'This resource is no longer running in Coolify.';
 const LEFTOVER_UNCERTAIN_MESSAGE =
   'The panel cannot tell which snapshots are leftovers until the resources are scanned without errors. Run a scan, or fix the scan errors above.';
@@ -66,34 +74,14 @@ const keyField = z
   .max(MAX_KEY_LENGTH)
   .regex(/^[^/]+$/);
 
-const settingsBodySchema = z
-  .object({
-    isCoolifyStagingEnabled: checkboxField,
-    isVolumeScanEnabled: checkboxField,
-    readyPath: absolutePathField.transform(normalizeHostPath),
-    coolifyBackupsPath: z.string().trim().optional(),
-  })
-  .superRefine((body, context) => {
-    if (
-      body.isCoolifyStagingEnabled &&
-      !absolutePathField.safeParse(body.coolifyBackupsPath ?? '').success
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['coolifyBackupsPath'],
-        message: 'The Coolify backups folder must be an absolute path',
-      });
-      return;
-    }
-    for (const message of findReadyPathProblems(body)) {
-      context.addIssue({code: 'custom', path: ['readyPath'], message});
-    }
-  })
-  .transform(({coolifyBackupsPath, ...body}) =>
-    body.isCoolifyStagingEnabled
-      ? {...body, coolifyBackupsPath: normalizeHostPath(coolifyBackupsPath)}
-      : body,
-  );
+const readyPathBodySchema = z.object({
+  readyPath: absolutePathField.transform(normalizeHostPath),
+});
+
+const sourceBodySchema = z.object({
+  setting: z.enum(BACKUP_SOURCE_SETTINGS),
+  isEnabled: checkboxField,
+});
 
 const databaseListField = listField(
   z.array(z.string().max(MAX_PATH_LENGTH)).max(MAX_DATABASES),
@@ -121,6 +109,7 @@ function describeOverview(backups) {
     holdDuration: HOLD_DURATION,
     runGapDuration: RUN_GAP_DURATION,
     quietPeriodDuration: QUIET_PERIOD_DURATION,
+    coolifyBackupsPath: COOLIFY_BACKUPS_PATH,
     isHeld: backups.holdUntil !== null && backupsDeps.now() < backups.holdUntil,
     isScanning: isScanning(),
     run: describeRunActivity(backups),
@@ -132,8 +121,21 @@ function rejectMissing(reply) {
   return reply.code(StatusCodes.NO_CONTENT).send();
 }
 
+function rejectSettings(reply, problems) {
+  reply.toast('error', problems.join('; '));
+  return reply.code(StatusCodes.BAD_REQUEST).send();
+}
+
 async function getOverview() {
   return describeOverview(await readBackupsState());
+}
+
+async function renderOverview(reply) {
+  const [config, overview] = await Promise.all([
+    readBackupsSettings(),
+    getOverview(),
+  ]);
+  return reply.viewAsync(OVERVIEW, {config, ...overview});
 }
 
 async function renderScanStatus(reply) {
@@ -236,17 +238,37 @@ export default async function backupsRoutes(fastify) {
     },
   );
 
+  fastify.get('/overview', async (_request, reply) => renderOverview(reply));
+
   fastify.post(
-    '/settings',
-    {schema: {body: settingsBodySchema}},
+    '/settings/ready-path',
+    {schema: {body: readyPathBodySchema}},
     async (request, reply) => {
+      const config = {...(await readBackupsSettings()), ...request.body};
+      const problems = findReadyPathProblems(config);
+      if (problems.length > 0) {
+        return rejectSettings(reply, problems);
+      }
       await patchSettings({backups: request.body});
-      const [config, overview] = await Promise.all([
-        readBackupsSettings(),
-        getOverview(),
-      ]);
-      reply.toast('success', 'Backup settings saved.');
-      return reply.viewAsync(OVERVIEW, {config, ...overview});
+      reply.toast('success', READY_PATH_SAVED_MESSAGE);
+      return renderOverview(reply);
+    },
+  );
+
+  fastify.post(
+    '/settings/sources',
+    {schema: {body: sourceBodySchema}},
+    async (request, reply) => {
+      const {setting, isEnabled} = request.body;
+      const config = {...(await readBackupsSettings()), [setting]: isEnabled};
+      const problems = findReadyPathProblems(config);
+      if (problems.length > 0) {
+        reply.trigger(OVERVIEW_REFRESH_EVENT);
+        return rejectSettings(reply, problems);
+      }
+      await patchSettings({backups: {[setting]: isEnabled}});
+      reply.toast('success', SOURCES_SAVED_MESSAGE);
+      return reply.code(StatusCodes.NO_CONTENT).send();
     },
   );
 

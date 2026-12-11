@@ -1,41 +1,44 @@
 import * as path from 'node:path';
 import {expect, test} from '@playwright/test';
+import {COOLIFY_BACKUPS_PATH} from '../../src/features/backups/layout.js';
 import {getVolumePath, listVolumeFiles, readVolumeFileStart} from './stack.js';
 
 const SQLITE_HEADER = 'SQLite format 3';
 const STAGING_TIMEOUT_MS = 150000;
+const HOST_DATA_VOLUME = 'host-data';
+const READY_FOLDER = 'e2e-ready';
+const READY_PATH = path.posix.join('/data', READY_FOLDER);
 
 test.describe.configure({mode: 'serial'});
 
-test('saves the folders and shows the Coolify field only when staging', async ({
-  page,
-}) => {
+test('saves the ready folder and each source on its own', async ({page}) => {
   await page.goto('/backups');
-  const form = page.locator('form[hx-post="/backups/settings"]');
-  const staging = form.getByRole('checkbox', {name: 'Stage Coolify backups'});
-  const coolifyFolder = form.getByRole('textbox', {
-    name: 'Coolify backups folder',
+  const overview = page.locator('#backups-overview');
+  const readyFolder = overview.getByRole('textbox', {name: 'Ready folder'});
+  const staging = overview.getByRole('checkbox', {
+    name: 'Stage Coolify backups',
+  });
+  const volumeScan = overview.getByRole('checkbox', {
+    name: 'Scan Docker volumes',
   });
 
-  await form
-    .getByRole('textbox', {name: 'Ready folder'})
-    .fill(path.posix.join(getVolumePath('ready'), 'ready'));
-  await staging.check();
-  await expect(coolifyFolder).toBeVisible();
-  await staging.uncheck();
-  await expect(coolifyFolder).toBeHidden();
-  await staging.check();
-  await coolifyFolder.fill(getVolumePath('coolify-backups'));
-  const volumeScan = form.getByRole('checkbox', {name: 'Scan Docker volumes'});
-  await expect(volumeScan).not.toBeChecked();
-  await volumeScan.check();
-  await form.getByRole('button', {name: 'Save'}).click();
-  await expect(page.getByText('Backup settings saved.')).toBeVisible();
+  await readyFolder.fill(READY_PATH);
+  await overview.getByRole('button', {name: 'Save'}).click();
+  await expect(page.getByText('Ready folder saved.')).toBeVisible();
+  await expect(overview).toContainText(`From ${COOLIFY_BACKUPS_PATH}`);
+
+  for (const source of [staging, volumeScan]) {
+    const saved = page.waitForResponse(response =>
+      response.url().endsWith('/backups/settings/sources'),
+    );
+    await source.check();
+    expect((await saved).status()).toBe(204);
+  }
 
   await page.reload();
+  await expect(readyFolder).toHaveValue(READY_PATH);
   await expect(staging).toBeChecked();
   await expect(volumeScan).toBeChecked();
-  await expect(coolifyFolder).toHaveValue(getVolumePath('coolify-backups'));
 });
 
 test('scans the mounts and lists the SQLite database', async ({page}) => {
@@ -61,24 +64,31 @@ test('takes a snapshot on demand', async ({page}) => {
   await expect(row).toContainText('Done');
 
   const folder = path.posix.join(
-    'ready',
+    READY_FOLDER,
     'sqlite',
     getVolumePath('shopdb'),
     'app.db',
   );
-  const snapshots = listVolumeFiles('ready').filter(
+  const snapshots = listVolumeFiles(HOST_DATA_VOLUME).filter(
     file => path.posix.dirname(file) === folder,
   );
   expect(snapshots).toHaveLength(1);
   expect(path.posix.basename(snapshots[0])).toMatch(/^\d+-app\.db$/);
-  expect(readVolumeFileStart('ready', snapshots[0], SQLITE_HEADER.length)).toBe(
-    SQLITE_HEADER,
-  );
+  expect(
+    readVolumeFileStart(HOST_DATA_VOLUME, snapshots[0], SQLITE_HEADER.length),
+  ).toBe(SQLITE_HEADER);
 });
 
 test('copies a settled Coolify backup into the ready folder', async () => {
   test.setTimeout(STAGING_TIMEOUT_MS + 10000);
   await expect
-    .poll(() => listVolumeFiles('ready'), {timeout: STAGING_TIMEOUT_MS})
-    .toContain('ready/coolify/databases/shop-db/pg-dump-shop-db.dmp');
+    .poll(() => listVolumeFiles(HOST_DATA_VOLUME), {
+      timeout: STAGING_TIMEOUT_MS,
+    })
+    .toContain(
+      path.posix.join(
+        READY_FOLDER,
+        'coolify/databases/shop-db/pg-dump-shop-db.dmp',
+      ),
+    );
 });

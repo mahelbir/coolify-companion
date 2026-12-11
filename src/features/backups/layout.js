@@ -21,6 +21,10 @@ export const OWNER_MARKER = '.coolify-companion';
 const OWNER_MARKER_TEXT =
   'Coolify Companion manages this folder and deletes files in it.\n';
 export const COOLIFY_DATA_PATH = '/data/coolify';
+export const COOLIFY_BACKUPS_PATH = path.posix.join(
+  COOLIFY_DATA_PATH,
+  'backups',
+);
 const COOLIFY_FOLDER = 'coolify';
 const SQLITE_FOLDER = 'sqlite';
 const SNAPSHOT_NAME = /^(\d+)-(.+)$/;
@@ -45,7 +49,7 @@ export function isInsidePath(child, parent) {
 
 export function findReadyPathProblems({
   readyPath,
-  coolifyBackupsPath,
+  coolifyBackupsPath = COOLIFY_BACKUPS_PATH,
   coolifyDataPath = COOLIFY_DATA_PATH,
   isCoolifyStagingEnabled,
 }) {

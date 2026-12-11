@@ -11,6 +11,7 @@ import {evaluateHold} from './hold.js';
 import {
   CACHEDIR_TAG,
   claimOwnedFolder,
+  COOLIFY_BACKUPS_PATH,
   COOLIFY_DATA_PATH,
   ensureCacheDirTag,
   findReadyPathProblems,
@@ -144,7 +145,7 @@ export function createBackupsRunner(deps) {
     const {isCoolifyStagingEnabled} = config;
     const [ready, coolifyBackupsPath, coolifyDataPath] = await Promise.all([
       resolvePath(config.readyPath),
-      isCoolifyStagingEnabled ? resolvePath(config.coolifyBackupsPath) : null,
+      isCoolifyStagingEnabled ? resolvePath(COOLIFY_BACKUPS_PATH) : null,
       resolvePath(COOLIFY_DATA_PATH),
     ]);
     const resolved = findReadyPathProblems({

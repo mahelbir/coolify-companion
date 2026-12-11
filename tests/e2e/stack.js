@@ -20,6 +20,9 @@ const BUILDER_UUID = 'e2eblogbuilder';
 const LOCAL_IMAGE = `${BUILDER_UUID}:latest`;
 const COOLIFY_API_URL = `http://127.0.0.1:${PORTS.coolifyApi}`;
 const WAIT_TIMEOUT_SECONDS = 300;
+const HOST_DATA_PATH = '/data';
+
+let isHostDataMountpointMade = false;
 
 export const PASSWORD = 'e2eLoginPassword0123456789abcdef';
 export const API_TOKEN = 'e2e-coolify-token';
@@ -237,6 +240,40 @@ export async function readDeployments() {
   return response.json();
 }
 
+function hasHostPath(hostPath) {
+  try {
+    docker([
+      'run',
+      '--rm',
+      '--volume',
+      '/:/host:ro',
+      HELPER_IMAGE,
+      'test',
+      '-e',
+      path.posix.join('/host', hostPath),
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function removeHostDataMountpoint() {
+  if (!isHostDataMountpointMade) {
+    return;
+  }
+  docker([
+    'run',
+    '--rm',
+    '--volume',
+    '/:/host',
+    HELPER_IMAGE,
+    'rmdir',
+    path.posix.join('/host', HOST_DATA_PATH),
+  ]);
+  isHostDataMountpointMade = false;
+}
+
 export function stopStack() {
   const containers = toLines(
     docker(['ps', '--all', '--quiet', '--filter', `label=${STACK_LABEL}`]),
@@ -259,10 +296,12 @@ export function stopStack() {
   if (images.length > 0) {
     docker(['image', 'rm', '--force', ...images]);
   }
+  removeHostDataMountpoint();
 }
 
 export function startStack() {
   stopStack();
+  isHostDataMountpointMade = !hasHostPath(HOST_DATA_PATH);
   const waitArgs = [
     '--detach',
     '--wait',

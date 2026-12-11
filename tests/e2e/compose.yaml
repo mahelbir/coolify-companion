@@ -31,6 +31,7 @@ services:
     volumes:
       - panel-data:/app/data
       - /:/host
+      - host-data:/host/data
 
   panel-open:
     <<: *panel
@@ -88,8 +89,7 @@ services:
     volumes:
       - ./fixtures/seed.mjs:/srv/seed.mjs:ro
       - shopdb:/seed/shopdb
-      - coolify-backups:/seed/coolify-backups
-      - ready:/seed/ready
+      - host-data:/seed/host-data
 
 networks:
   coolify: {}
@@ -98,5 +98,4 @@ volumes:
   panel-data: {}
   open-panel-data: {}
   shopdb: {}
-  coolify-backups: {}
-  ready: {}
+  host-data: {}

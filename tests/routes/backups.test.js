@@ -181,96 +181,102 @@ describe('backups page', () => {
 });
 
 describe('backups settings', () => {
-  it('saves valid folders', async () => {
+  it('saves the ready folder and answers with the overview', async () => {
     const response = await post(
-      '/backups/settings',
-      'isCoolifyStagingEnabled=true&isVolumeScanEnabled=true&readyPath=/srv/ready/&coolifyBackupsPath=/data/coolify/backups',
+      '/backups/settings/ready-path',
+      'readyPath=/srv/ready/',
     );
     expect(response.statusCode).toBe(200);
-    expect(response.headers['hx-trigger']).toContain('Backup settings saved.');
+    expect(response.headers['hx-trigger']).toContain('Ready folder saved.');
+    expect(response.body).toContain('id="backups-overview"');
     expect(await settings.get('backups')).toMatchObject({
-      isCoolifyStagingEnabled: true,
-      isVolumeScanEnabled: true,
       readyPath: '/srv/ready',
     });
-    const off = await post(
-      '/backups/settings',
-      'readyPath=/data/backup-ready&coolifyBackupsPath=/data/coolify/backups',
-    );
-    expect(off.statusCode).toBe(200);
-    expect(await settings.get('backups')).toMatchObject({
-      isCoolifyStagingEnabled: false,
-      isVolumeScanEnabled: false,
-    });
-  });
-
-  it('refuses relative and nested folders', async () => {
-    const relative = await post(
-      '/backups/settings',
-      'readyPath=ready&coolifyBackupsPath=/data/coolify/backups',
-    );
-    expect(relative.statusCode).toBe(400);
-    const nested = await post(
-      '/backups/settings',
-      'isCoolifyStagingEnabled=true&readyPath=/data/coolify/backups/ready&coolifyBackupsPath=/data/coolify/backups',
-    );
-    expect(nested.statusCode).toBe(400);
-    expect(nested.headers['hx-trigger']).toContain('must not contain');
   });
 
   it.each([
+    ['ready', 'Must be an absolute path'],
     ['/', 'cannot be the root folder'],
     ['/data', 'data folder'],
     ['/data/coolify', 'data folder'],
     ['/data/coolify/', 'data folder'],
   ])('refuses %s as the ready folder', async (readyPath, message) => {
     const response = await post(
-      '/backups/settings',
-      `readyPath=${encodeURIComponent(readyPath)}&coolifyBackupsPath=/srv/coolify-backups`,
+      '/backups/settings/ready-path',
+      `readyPath=${encodeURIComponent(readyPath)}`,
     );
     expect(response.statusCode).toBe(400);
     expect(response.headers['hx-trigger']).toContain(message);
   });
 
-  it('checks the Coolify backups folder only while staging is on', async () => {
-    await post(
-      '/backups/settings',
-      'isCoolifyStagingEnabled=true&readyPath=/data/backup-ready&coolifyBackupsPath=/srv/coolify-backups',
-    );
-    const off = await post(
-      '/backups/settings',
-      'readyPath=/srv/coolify-backups/ready&coolifyBackupsPath=relative',
-    );
-    expect(off.statusCode).toBe(200);
-    expect(await settings.get('backups')).toMatchObject({
-      isCoolifyStagingEnabled: false,
-      readyPath: '/srv/coolify-backups/ready',
-      coolifyBackupsPath: '/srv/coolify-backups',
-    });
-    const missing = await post('/backups/settings', 'readyPath=/srv/ready');
-    expect(missing.statusCode).toBe(200);
+  it('saves each source on its own', async () => {
     const on = await post(
-      '/backups/settings',
-      'isCoolifyStagingEnabled=true&readyPath=/srv/ready&coolifyBackupsPath=relative',
+      '/backups/settings/sources',
+      'setting=isVolumeScanEnabled&isEnabled=true',
     );
-    expect(on.statusCode).toBe(400);
-    expect(on.headers['hx-trigger']).toContain('must be an absolute path');
-    const onNested = await post(
-      '/backups/settings',
-      'isCoolifyStagingEnabled=true&readyPath=/srv/coolify-backups/ready&coolifyBackupsPath=/srv/coolify-backups',
+    expect(on.statusCode).toBe(204);
+    expect(on.headers['hx-trigger']).toContain('Backup settings saved.');
+    expect(await settings.get('backups')).toMatchObject({
+      isVolumeScanEnabled: true,
+    });
+    const off = await post(
+      '/backups/settings/sources',
+      'setting=isVolumeScanEnabled',
     );
-    expect(onNested.statusCode).toBe(400);
-    await post(
-      '/backups/settings',
-      'readyPath=/data/backup-ready&isCoolifyStagingEnabled=true&coolifyBackupsPath=/data/coolify/backups',
+    expect(off.statusCode).toBe(204);
+    expect(await settings.get('backups')).toMatchObject({
+      isVolumeScanEnabled: false,
+    });
+    const other = await post(
+      '/backups/settings/sources',
+      'setting=readyPath&isEnabled=true',
     );
+    expect(other.statusCode).toBe(400);
   });
 
-  it('shows the Coolify backups folder field only while staging is on', async () => {
+  it('keeps the ready folder and the Coolify backups folder apart', async () => {
+    await post('/backups/settings/sources', 'setting=isCoolifyStagingEnabled');
+    const inside = await post(
+      '/backups/settings/ready-path',
+      'readyPath=/data/coolify/backups/ready',
+    );
+    expect(inside.statusCode).toBe(200);
+    const staging = await post(
+      '/backups/settings/sources',
+      'setting=isCoolifyStagingEnabled&isEnabled=true',
+    );
+    expect(staging.statusCode).toBe(400);
+    expect(staging.headers['hx-trigger']).toContain('must not contain');
+    expect(staging.headers['hx-trigger']).toContain('backups-overview-refresh');
+    expect(await settings.get('backups')).toMatchObject({
+      isCoolifyStagingEnabled: false,
+    });
+    await post('/backups/settings/ready-path', 'readyPath=/data/backup-ready');
+    await post(
+      '/backups/settings/sources',
+      'setting=isCoolifyStagingEnabled&isEnabled=true',
+    );
+    const nested = await post(
+      '/backups/settings/ready-path',
+      'readyPath=/data/coolify/backups/ready',
+    );
+    expect(nested.statusCode).toBe(400);
+    expect(nested.headers['hx-trigger']).toContain('must not contain');
+  });
+
+  it('shows the fixed Coolify backups folder and no field for it', async () => {
     const page = await app.inject({url: '/backups'});
     expect(page.body).toContain('Stage Coolify backups');
-    expect(page.body).toContain('x-show="isStaging"');
-    expect(page.body).toContain('x-model="isStaging"');
+    expect(page.body).toContain(
+      'From <span class="font-mono">/data/coolify/backups</span>',
+    );
+    expect(page.body).toContain(
+      '/data/coolify/backups gets a CACHEDIR.TAG so backup tools skip the originals.',
+    );
+    expect(page.body).not.toContain('name="coolifyBackupsPath"');
+    const overview = await app.inject({url: '/backups/overview'});
+    expect(overview.statusCode).toBe(200);
+    expect(overview.body.trimStart()).toMatch(/^<div id="backups-overview"/);
   });
 
   it('explains the staging wait and the deletion hold with their lengths', async () => {

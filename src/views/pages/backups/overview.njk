@@ -2,28 +2,32 @@
 <div id="backups-overview">
   {% call card('Ready folder', 'The panel stages only finished files in the ready folder, always as hard links. Point your backup tool at it, read-only. A tool pointed at a folder above it must skip folders with a CACHEDIR.TAG file, such as the hidden work folder.') %}
   <div class="flex flex-col gap-5">
-    <form class="flex flex-col gap-4" x-data="{ isStaging: {{ 'true' if config.isCoolifyStagingEnabled else 'false' }} }" hx-post="/backups/settings" hx-target="#backups-overview" hx-swap="outerHTML">
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {% call field('ready-path', 'Ready folder', 'Host path. SQLite snapshots go into its sqlite/ folder. The panel also makes a hidden work folder next to it, on the same file system.') %}
+    <div class="flex flex-col gap-4">
+    <form hx-post="/backups/settings/ready-path" hx-target="#backups-overview" hx-swap="outerHTML">
+      {% call field('ready-path', 'Ready folder', '', 'Host path. SQLite snapshots go into its sqlite/ folder. The panel also makes a hidden work folder next to it, on the same file system.') %}
+      <div class="flex gap-2">
         <input id="ready-path" name="readyPath" type="text" required spellcheck="false" autocomplete="off" class="input w-full font-mono" value="{{ config.readyPath }}">
-        {% endcall %}
+        <button type="submit" class="button button-highlighted shrink-0">Save</button>
       </div>
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div class="flex flex-col gap-1">
-          {{ checkbox('coolify-staging', 'isCoolifyStagingEnabled', config.isCoolifyStagingEnabled, 'Stage Coolify backups', false, {'x-model': 'isStaging'}) }}
-          <p class="px-2.5 text-[11px] text-neutral-500 dark:text-fg-faint">The panel stages each backup into coolify/ in the ready folder. It waits until the backup has not changed for {{ quietPeriodDuration }} and no program has it open. When Coolify deletes a backup, the panel deletes the staged backup too.</p>
-        </div>
-      </div>
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2" x-show="isStaging"{% if not config.isCoolifyStagingEnabled %} style="display: none"{% endif %}>
-        {% call field('coolify-backups-path', 'Coolify backups folder', 'Host path where Coolify writes its backups. It gets a CACHEDIR.TAG so backup tools skip the originals.') %}
-        <input id="coolify-backups-path" name="coolifyBackupsPath" type="text" :required="isStaging" spellcheck="false" autocomplete="off" class="input w-full font-mono" value="{{ config.coolifyBackupsPath }}">
-        {% endcall %}
-      </div>
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {{ checkbox('volume-scan', 'isVolumeScanEnabled', config.isVolumeScanEnabled, 'Scan Docker volumes') }}
-      </div>
-      <div><button type="submit" class="button button-highlighted">Save</button></div>
+      {% endcall %}
     </form>
+
+    <div class="grid grid-cols-1 items-start gap-x-6 gap-y-2 md:grid-cols-2" role="group" aria-label="Backup sources"
+      hx-get="/backups/overview" hx-trigger="backups-overview-refresh from:document" hx-target="#backups-overview" hx-swap="outerHTML">
+      <div class="flex flex-col">
+        {{ checkbox('coolify-staging', 'isEnabled', config.isCoolifyStagingEnabled, 'Stage Coolify backups', false,
+          {'hx-post': '/backups/settings/sources', 'hx-vals': {setting: 'isCoolifyStagingEnabled'} | dump, 'hx-sync': 'this:queue last', 'hx-swap': 'none'}, 'true',
+          'The panel stages each backup into coolify/ in the ready folder. It waits until the backup has not changed for ' ~ quietPeriodDuration ~ ' and no program has it open. When Coolify deletes a backup, the panel deletes the staged backup too. ' ~ coolifyBackupsPath ~ ' gets a CACHEDIR.TAG so backup tools skip the originals.') }}
+        <p class="px-2.5 text-[11px] text-neutral-500 dark:text-fg-faint">From <span class="font-mono">{{ coolifyBackupsPath }}</span></p>
+      </div>
+      <div class="flex flex-col">
+        {{ checkbox('volume-scan', 'isEnabled', config.isVolumeScanEnabled, 'Scan Docker volumes', false,
+          {'hx-post': '/backups/settings/sources', 'hx-vals': {setting: 'isVolumeScanEnabled'} | dump, 'hx-sync': 'this:queue last', 'hx-swap': 'none'}, 'true',
+          'The SQLite search always looks in bind mounts. This adds the named Docker volumes of each resource.') }}
+        <p class="px-2.5 text-[11px] text-neutral-500 dark:text-fg-faint">Looks for SQLite databases in Docker volumes too</p>
+      </div>
+    </div>
+    </div>
 
     <dl class="grid grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2.5 border-t border-neutral-200 pt-4 text-[12px] sm:grid-cols-[12rem_minmax(0,1fr)] dark:border-white/[0.06]">
       <dt class="text-neutral-500 dark:text-fg-dim">Last run</dt>

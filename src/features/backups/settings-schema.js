@@ -56,7 +56,6 @@ export const backupsSettingsSchema = z
     value => migrateServiceEntries(value, toResourceSettings),
     z.object({
       readyPath: absolutePathField.default('/data/backup-ready'),
-      coolifyBackupsPath: absolutePathField.default('/data/coolify/backups'),
       isCoolifyStagingEnabled: z.boolean().default(false),
       isVolumeScanEnabled: z.boolean().default(false),
       resources: z.record(z.string(), backupsResourceSchema).prefault({}),
