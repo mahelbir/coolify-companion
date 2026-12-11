@@ -94,7 +94,7 @@
       </div>
       {% for rule in firewall.rules %}
       <div class="data-table-row border-b border-neutral-200 last:border-b-0 dark:border-white/[0.07] {{ gridClass }}">
-        <span class="max-md:empty:hidden">{% if not rule.isLocked %}{{ checkbox('rule-' ~ rule.number ~ '-select', 'rules', false, '', false, {'aria-label': 'Select rule ' ~ rule.number, '@change': 'sync()'}, rule.selectValue) }}{% endif %}</span>
+        <span>{% if rule.isLocked %}{{ checkbox('rule-' ~ rule.number ~ '-select', '', false, '', true, {'aria-label': 'Rule ' ~ rule.number ~ ' covers SSH and cannot be selected'}) }}{% else %}{{ checkbox('rule-' ~ rule.number ~ '-select', 'rules', false, '', false, {'aria-label': 'Select rule ' ~ rule.number, '@change': 'sync()'}, rule.selectValue) }}{% endif %}</span>
         <span class="text-[12px] text-neutral-500 tabular-nums dark:text-fg-dim" data-label="Rule">{{ rule.number }}</span>
         <span class="min-w-0" data-label="To">
           <span class="flex min-w-0 items-center gap-2">

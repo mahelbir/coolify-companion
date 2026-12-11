@@ -26,6 +26,7 @@ test('lists the UFW rules and locks the SSH rule', async ({page}) => {
   const rules = page.locator('#firewall-rules');
   await expect(rules).toContainText('Active');
   await expect(getRuleRow(page, '22/tcp')).toContainText('Locked');
+  await expect(getRuleRow(page, '22/tcp').getByRole('checkbox')).toBeDisabled();
   await expect(getRuleRow(page, '10.0.0.0/24')).toContainText('office-db');
 });
 
@@ -73,19 +74,19 @@ test('fills the source with the address the lookup returns', async ({page}) => {
   );
   await page.goto('/firewall');
   const form = page.locator('form[hx-post="/firewall/rules"]');
-  const meButton = form.getByRole('button', {name: 'Me', exact: true});
-  await meButton.click();
+  const myIpButton = form.getByRole('button', {name: 'My IP', exact: true});
+  await myIpButton.click();
   await expect(form.getByRole('textbox', {name: 'Source'})).toHaveValue(
     LOOKED_UP_ADDRESS,
   );
-  await expect(meButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(myIpButton).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('says so when the address lookup fails', async ({page}) => {
   await page.route(isAddressLookup, route => route.abort());
   await page.goto('/firewall');
   const form = page.locator('form[hx-post="/firewall/rules"]');
-  await form.getByRole('button', {name: 'Me', exact: true}).click();
+  await form.getByRole('button', {name: 'My IP', exact: true}).click();
   await expect(
     page.getByText('Your IP address could not be read.'),
   ).toBeVisible();

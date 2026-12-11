@@ -144,6 +144,9 @@ describe('firewall page', () => {
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('office-db');
     expect(response.body).toContain('Locked');
+    expect(response.body).toMatch(
+      /name="" value="true" disabled aria-label="Rule 1 covers SSH and cannot be selected"/,
+    );
     expect(response.body).toContain('Active');
     expect(response.body).toContain('data-template=');
     expect(response.body).toContain('@click="source = &quot;::/0&quot;"');
