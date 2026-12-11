@@ -1,5 +1,6 @@
 import {expect, test} from '@playwright/test';
 import {ADDRESS_LOOKUP_URL} from '../../src/features/firewall/rule-input.js';
+import {VENDOR_PREFIX} from '../../src/lib/assets.js';
 
 const OFFICE_SOURCE = '192.168.10.0/24';
 const LOOKED_UP_ADDRESS = '203.0.113.7';
@@ -26,6 +27,16 @@ test('lists the UFW rules and locks the SSH rule', async ({page}) => {
   await expect(rules).toContainText('Active');
   await expect(getRuleRow(page, '22/tcp')).toContainText('Locked');
   await expect(getRuleRow(page, '10.0.0.0/24')).toContainText('office-db');
+});
+
+test('keeps the confirm dialogs hidden until Alpine starts', async ({page}) => {
+  await page.route(
+    url => url.pathname.startsWith(`${VENDOR_PREFIX}/alpine/`),
+    route => route.abort(),
+  );
+  await page.goto('/firewall');
+  await expect(getRuleRow(page, '10.0.0.0/24')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('adds a rule from a template and clears the form', async ({page}) => {

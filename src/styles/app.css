@@ -2,6 +2,10 @@
 
 @source '../views';
 
+[x-cloak] {
+  display: none !important;
+}
+
 .busy-indicator {
   position: fixed;
   inset-block-start: 0;
