@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {groupBy} from 'es-toolkit';
+import {parseImageReference} from '../../lib/image-reference.js';
 import {collectResources, isLockedContainer} from './checker.js';
 import {
   DISMISSIBLE_TAG_CHECK_RESULTS,
@@ -7,6 +8,7 @@ import {
   isServiceExcluded,
 } from './settings-schema.js';
 import {CheckResult, TagCheckResult} from './state-schema.js';
+import {hasTagVersion} from './tags.js';
 
 const ROW_ID_LENGTH = 16;
 
@@ -38,17 +40,29 @@ const STATUS_BY_RESULT = Object.freeze({
   [CheckResult.ERROR]: {type: 'error', label: 'Error'},
 });
 
+const TAG_NOTICE_UPDATES_HINT =
+  'A newer image pushed under this tag is still found and deployed.';
+
 const TAG_NOTICE_BY_RESULT = Object.freeze({
   [TagCheckResult.NEWER]: ({tag}) => ({
     type: 'warning',
     label: `${tag} available`,
     hint: `A newer version is out: ${tag}`,
   }),
-  [TagCheckResult.INCOMPARABLE]: () => ({
-    type: 'neutral',
-    label: "Can't check for new versions",
-    hint: 'The tag has no version number, or no other tag in the registry has its form.',
-  }),
+  [TagCheckResult.INCOMPARABLE]: ({image}) => {
+    const {tag} = parseImageReference(image);
+    return hasTagVersion(tag)
+      ? {
+          type: 'neutral',
+          label: 'No similar tags to compare',
+          hint: `No other tag in the registry looks like ${tag}, so a newer version cannot be told apart. ${TAG_NOTICE_UPDATES_HINT}`,
+        }
+      : {
+          type: 'neutral',
+          label: 'Tag has no version number',
+          hint: `The panel finds newer versions by comparing version numbers, and ${tag ?? 'an image without a tag'} has none. ${TAG_NOTICE_UPDATES_HINT}`,
+        };
+  },
   [TagCheckResult.ERROR]: ({message}) => ({
     type: 'error',
     label: 'Could not list tags',

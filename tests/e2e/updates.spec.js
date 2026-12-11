@@ -118,11 +118,11 @@ test('keeps a resource whose tag has not moved', async ({page}) => {
 test('dismisses the notice of a tag it cannot compare', async ({page}) => {
   await page.goto('/updates?q=storefront');
   const row = getRow(page, 'storefront');
-  const notice = row.getByText("Can't check for new versions");
+  const notice = row.getByText('Tag has no version number');
   await row.getByRole('button', {name: 'Check now'}).click();
   await expect(notice).toBeVisible({timeout: CHECK_TIMEOUT_MS});
   await row
-    .getByRole('button', {name: /^Dismiss Can't check for new versions/})
+    .getByRole('button', {name: /^Dismiss Tag has no version number/})
     .click();
   await expect(notice).toHaveCount(0);
   await page.reload();

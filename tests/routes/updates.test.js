@@ -180,7 +180,7 @@ describe('list view', () => {
   it('shows a newer tag of a checked image with a dismiss button', () => {
     const html = renderList();
     expect(html).toContain('2 available');
-    expect(html).not.toContain('Can&#39;t check for new versions');
+    expect(html).not.toContain('No similar tags to compare');
     expect(html).toContain('hx-post="/updates/resources/tag-checks/dismiss"');
     expect(html).toContain(
       '{&quot;key&quot;:&quot;p1&quot;,&quot;image&quot;:&quot;ghcr.io/org/web:1&quot;,&quot;result&quot;:&quot;newer&quot;,&quot;tag&quot;:&quot;2&quot;}',

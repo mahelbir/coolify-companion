@@ -3,6 +3,7 @@ import {
   addDismissedTagCheck,
   buildUpdateRows,
   describeStatus,
+  describeTagNotice,
   toRowId,
   UPDATE_FILTERS,
 } from '../../src/features/updates/rows.js';
@@ -207,7 +208,7 @@ describe('buildUpdateRows', () => {
       expect.objectContaining({
         result: TagCheckResult.INCOMPARABLE,
         tag: '',
-        label: "Can't check for new versions",
+        label: 'Tag has no version number',
         isDismissible: true,
       }),
       expect.objectContaining({
@@ -217,6 +218,25 @@ describe('buildUpdateRows', () => {
         isDismissible: true,
       }),
     ]);
+  });
+
+  it('tells a tag without a version from one with no similar tags', () => {
+    const describeIncomparable = image =>
+      describeTagNotice(
+        {image, result: TagCheckResult.INCOMPARABLE, tag: ''},
+        [],
+      );
+    expect(describeIncomparable('redis:latest')).toMatchObject({
+      label: 'Tag has no version number',
+      hint: expect.stringContaining('A newer image pushed under this tag'),
+    });
+    expect(describeIncomparable('redis')).toMatchObject({
+      label: 'Tag has no version number',
+    });
+    expect(describeIncomparable('ghcr.io/org/app:v2')).toMatchObject({
+      label: 'No similar tags to compare',
+      hint: expect.stringContaining('looks like v2'),
+    });
   });
 
   it('hides a dismissed notice until the check finds something else', () => {

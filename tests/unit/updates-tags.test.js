@@ -47,6 +47,22 @@ describe('checkTagVersion', () => {
     ).toEqual(newer('4.2.2-ls130'));
   });
 
+  it('reads longer versions of the same form, such as v2.11.0 for v2', () => {
+    expect(
+      checkTagVersion('v2', ['v2', 'v1.6.0', 'v2.11.0', 'latest']),
+    ).toEqual(CURRENT);
+    expect(checkTagVersion('v2', ['v2', 'v2.11.0', 'v3.0.0'])).toEqual(
+      newer('v3.0.0'),
+    );
+    expect(checkTagVersion('v2', ['v2', 'v3.0.1', 'v3', 'v3.0.0'])).toEqual(
+      newer('v3'),
+    );
+    expect(
+      checkTagVersion('16-alpine', ['16-alpine', '17.2-alpine', '17.2']),
+    ).toEqual(newer('17.2-alpine'));
+    expect(checkTagVersion('4', ['4', '4.9.1', '5.0.0-rc1'])).toEqual(CURRENT);
+  });
+
   it('reports a tag that is already the newest', () => {
     expect(checkTagVersion('5', ['3', '4', '5'])).toEqual(CURRENT);
   });
