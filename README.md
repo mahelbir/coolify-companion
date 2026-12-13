@@ -28,7 +28,9 @@ Coolify Companion is not affiliated with or endorsed by Coolify or coolLabs.
 
 ## Installation
 
-1. In Coolify, add a resource from this repository with the Docker Compose build pack and deploy it.
+1. In Coolify, add a resource from this repository with the Docker Compose build pack. Import `.env.example` if Coolify
+   offers it; otherwise copy its `PORT` into the resource's environment variables. Then deploy. The deploy fails while
+   `PORT` is empty.
 2. Log in with `SERVICE_PASSWORD_COMPANION` from the resource's environment variables. An empty value turns the
    login off; leave it empty only behind an authenticating proxy.
 3. Paste a Coolify API token that can deploy in **Settings**.
@@ -38,7 +40,8 @@ The container runs privileged with the host root and the Docker socket mounted. 
 
 ## Updating
 
-Click **Redeploy** on the resource in Coolify. It pulls the latest commit and rebuilds; settings stay in `data/`.
+Check that `PORT` has a value in the resource's environment variables, then click **Redeploy** on the resource in Coolify.
+It pulls the latest commit and rebuilds; settings stay in `data/`.
 
 ## Development
 
@@ -46,6 +49,7 @@ Requires Node.js 26 and pnpm.
 
 ```sh
 pnpm install
+cp .env.example .env
 pnpm dev
 ```
 

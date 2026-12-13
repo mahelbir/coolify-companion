@@ -1,3 +1,4 @@
+import './tests/setup/env.js';
 import {defineConfig, devices} from '@playwright/test';
 import {PANEL_URL, SESSION_FILE} from './tests/e2e/stack.js';
 
