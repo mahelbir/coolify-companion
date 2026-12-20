@@ -28,7 +28,9 @@ export function getEnvSchema() {
         .min(1)
         .max(65535),
       LOG_LEVEL: z
-        .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace'])
+        .string()
+        .trim()
+        .pipe(z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']))
         .default('info'),
       SERVICE_PASSWORD_COMPANION: z
         .string()

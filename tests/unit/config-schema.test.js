@@ -40,6 +40,10 @@ describe('LOG_LEVEL', () => {
     expect(parseEnv(env).data.LOG_LEVEL).toBe('info');
   });
 
+  it('trims a level', () => {
+    expect(parseEnv({LOG_LEVEL: ' debug\n'}).data.LOG_LEVEL).toBe('debug');
+  });
+
   it('refuses an unknown level', () => {
     expect(parseEnv({LOG_LEVEL: 'loud'}).success).toBe(false);
   });
