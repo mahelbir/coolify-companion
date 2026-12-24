@@ -8,6 +8,7 @@ import Fastify from 'fastify';
 import {afterEach, describe, expect, it} from 'vitest';
 import {cookieNames} from '../setup/cookie-names.js';
 import {config} from '../../src/config/index.js';
+import {createFirewallOperations} from '../../src/features/firewall/operations.js';
 import {ADDRESS_LOOKUP_URL} from '../../src/features/firewall/rule-input.js';
 import {createFirewallService} from '../../src/features/firewall/service.js';
 import firewallRoutes from '../../src/routes/firewall/index.js';
@@ -89,7 +90,7 @@ async function startApp(host) {
   await app.register(AutoLoad, {dir: path.join(config.srcPath, 'plugins')});
   await app.register(firewallRoutes, {
     prefix: '/firewall',
-    firewallService: host.service,
+    firewallOperations: createFirewallOperations(host.service),
   });
   await app.ready();
   return app;

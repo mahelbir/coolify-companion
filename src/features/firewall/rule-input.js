@@ -1,5 +1,4 @@
 import {z} from 'zod';
-import {listField} from '../../lib/settings-fields.js';
 import {isMultiPortSpec, isPortListTooLong, parsePortSpec} from './ports.js';
 import {isAddressOrCidr} from './ufw-status.js';
 
@@ -9,11 +8,15 @@ export const RULE_PROTOCOLS = Object.freeze(['tcp', 'udp', 'any']);
 export const ADDRESS_LOOKUP_URL = 'https://icanhazip.com';
 const MAX_COMMENT_LENGTH = 64;
 const MAX_RULE_NUMBER = 100000;
+const MAX_SIGNATURE_LENGTH = 1000;
 const COMMENT_PATTERN = /^(?:[A-Za-z0-9][\w .,:;@()/+=-]*)?$/;
 const PORT_HELP = 'Enter a port, a range like 5000:5010 or a list like 80,443.';
+const RULE_NUMBER_HELP = 'Name each rule by the number the rule list shows.';
+const RULE_SIGNATURE_HELP =
+  'Name each rule by the signature the rule list shows.';
 
 export const ruleInputSchema = z
-  .object({
+  .strictObject({
     action: z.enum(RULE_ACTIONS, {error: 'Pick an action.'}),
     port: z
       .string({error: PORT_HELP})
@@ -45,9 +48,9 @@ export const ruleInputSchema = z
       })
       .default(''),
   })
-  .transform(input => ({...input, portRanges: parsePortSpec(input.port)}))
   .superRefine((input, context) => {
-    if (input.protocol === 'any' && isMultiPortSpec(input.portRanges)) {
+    const portRanges = parsePortSpec(input.port) ?? [];
+    if (input.protocol === 'any' && isMultiPortSpec(portRanges)) {
       context.addIssue({
         code: 'custom',
         path: ['protocol'],
@@ -56,34 +59,26 @@ export const ruleInputSchema = z
     }
   });
 
-export const deleteInputSchema = z.object({
-  number: z.coerce.number().int().min(1).max(MAX_RULE_NUMBER),
-  signature: z.string().trim().min(1).max(1000),
-});
+const ruleNumberField = z
+  .number({error: RULE_NUMBER_HELP})
+  .int({error: RULE_NUMBER_HELP})
+  .min(1, {error: RULE_NUMBER_HELP})
+  .max(MAX_RULE_NUMBER, {error: RULE_NUMBER_HELP});
 
-const SELECTED_RULE_PATTERN = /^(\d+):([\s\S]+)$/;
-const SELECT_RULES_MESSAGE = 'Select at least one rule.';
-
-export function toSelectedRuleValue({number, signature}) {
-  return `${number}:${signature}`;
-}
-
-const selectedRuleSchema = z
-  .string()
-  .regex(SELECTED_RULE_PATTERN, {error: SELECT_RULES_MESSAGE})
-  .transform(value => {
-    const [, number, signature] = SELECTED_RULE_PATTERN.exec(value);
-    return {number, signature};
-  })
-  .pipe(deleteInputSchema);
-
-export const bulkDeleteInputSchema = z.object({
-  rules: listField(
-    z
-      .array(selectedRuleSchema)
-      .min(1, {error: SELECT_RULES_MESSAGE})
-      .max(MAX_RULE_NUMBER),
-  ),
+export const rulesDeleteInputSchema = z.strictObject({
+  rules: z
+    .array(
+      z.strictObject({
+        number: ruleNumberField,
+        signature: z
+          .string({error: RULE_SIGNATURE_HELP})
+          .trim()
+          .min(1, {error: RULE_SIGNATURE_HELP})
+          .max(MAX_SIGNATURE_LENGTH, {error: RULE_SIGNATURE_HELP}),
+      }),
+    )
+    .min(1, {error: 'Select at least one rule.'})
+    .max(MAX_RULE_NUMBER),
 });
 
 export function buildAddRuleArgv(input) {
@@ -104,7 +99,7 @@ export function buildAddRuleArgv(input) {
 }
 
 export function buildDeleteRuleArgv(number) {
-  const parsed = deleteInputSchema.shape.number.parse(number);
+  const parsed = ruleNumberField.parse(number);
   return [UFW_COMMAND, '--force', 'delete', String(parsed)];
 }
 

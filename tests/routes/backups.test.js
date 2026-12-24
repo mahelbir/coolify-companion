@@ -330,6 +330,7 @@ describe('backups settings', () => {
     );
     expect(response.statusCode).toBe(204);
     expect(response.headers['hx-trigger']).toContain('no longer running');
+    expect(response.headers['hx-trigger']).toContain('backups-refresh');
     expect((await settings.get('backups')).resources['ghost-uuid']).toBe(
       undefined,
     );

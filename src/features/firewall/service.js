@@ -4,13 +4,14 @@ import {config} from '../../config/index.js';
 import {DEFAULT_UFW_MANAGER_IMAGE} from '../../config/schema.js';
 import {docker, execInContainer, inspectContainer} from '../../lib/docker.js';
 import {fromHostPath, toHostPath} from '../../lib/host-fs.js';
+import {runLimited} from '../../lib/run-limited.js';
 import {findUfwManagerContainer} from './detection.js';
+import {parsePortSpec} from './ports.js';
 import {
   buildAddRuleArgv,
   buildDeleteRuleArgv,
   LIST_RULES_ARGV,
   ruleInputSchema,
-  toSelectedRuleValue,
 } from './rule-input.js';
 import {sortRulesByPort} from './rule-order.js';
 import {isBlockingSshRule, isRuleLocked} from './ssh-guard.js';
@@ -130,7 +131,6 @@ export function createFirewallService({
     const rules = (firewall?.rules ?? []).map(rule => ({
       ...rule,
       isLocked: isRuleLocked(rule, ssh.ports),
-      selectValue: toSelectedRuleValue(rule),
     }));
     return {
       firewall: firewall && {...firewall, rules: sortRulesByPort(rules)},
@@ -173,23 +173,17 @@ export function createFirewallService({
     });
   }
 
-  async function runExclusive(work) {
-    await mutex.acquire();
-    try {
-      return await work();
-    } catch (error) {
-      return failure(error.message);
-    } finally {
-      mutex.release();
-    }
+  function runExclusive(work) {
+    return runLimited(mutex, work).catch(error => failure(error.message));
   }
 
   function addRule(input) {
     return runExclusive(async () => {
       const rule = ruleInputSchema.parse(input);
       const argv = buildAddRuleArgv(rule);
+      const portRanges = parsePortSpec(rule.port);
       const sshPorts = (await readSshPorts()).ports;
-      if (isBlockingSshRule(rule, sshPorts)) {
+      if (isBlockingSshRule({...rule, portRanges}, sshPorts)) {
         return failure(
           `Refused: this ${rule.action} rule covers the SSH port (${formatPorts(sshPorts)}) and could lock you out. Use limit instead.`,
           false,
@@ -258,11 +252,7 @@ export function createFirewallService({
     });
   }
 
-  function deleteRule(rule) {
-    return deleteRules([rule]);
-  }
-
-  return {getRulesBlock, getPage, addRule, deleteRule, deleteRules};
+  return {getRulesBlock, getPage, addRule, deleteRules};
 }
 
 export const firewallService = createFirewallService({

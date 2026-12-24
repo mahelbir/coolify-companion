@@ -20,7 +20,11 @@ import {
   toLocalPath,
 } from './layout.js';
 import {listOpenFilesChecked} from './open-files.js';
-import {getResourceSettings, isDatabaseExcluded} from './settings-schema.js';
+import {
+  getResourceSettings,
+  isDatabaseExcluded,
+  listExcludedDatabases,
+} from './settings-schema.js';
 import {
   discoverDatabases,
   toForeignResourcePaths,
@@ -332,12 +336,7 @@ export function createBackupsRunner(deps) {
       return current ?? config;
     }
     const patch = {
-      excludedDatabases: uniq([
-        ...current.excludedDatabases,
-        ...discovery.databases
-          .filter(database => isDatabaseExcluded(current, database))
-          .map(database => database.path),
-      ]),
+      excludedDatabases: listExcludedDatabases(current, discovery.databases),
       onlyServices: null,
     };
     await writeResourceSettings(key, patch);

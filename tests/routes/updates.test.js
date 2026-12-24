@@ -9,7 +9,9 @@ import {
   buildUpdateRows,
   UPDATE_FILTERS,
 } from '../../src/features/updates/rows.js';
+import {docker} from '../../src/lib/docker.js';
 import {buildResourceList} from '../../src/lib/resource-list.js';
+import {patchSettings, settings} from '../../src/lib/settings.js';
 
 let app;
 let csrf;
@@ -257,5 +259,78 @@ describe('POST /updates', () => {
       result: 'error',
     });
     expect(response.statusCode).toBe(400);
+  });
+});
+
+describe('POST /updates for running resources', () => {
+  const images = ['web', 'db'].map(name => ({
+    Id: `sha256:${name}`,
+    RepoTags: [`${name}:1`],
+    RepoDigests: [`${name}@sha256:1`],
+  }));
+
+  function makeDockerContainer(project, service, imageName = service) {
+    return {
+      Id: `${project}-${service}`,
+      Names: [`/${service}-${project}`],
+      Image: `${imageName}:1`,
+      ImageID: `sha256:${imageName}`,
+      State: 'running',
+      Labels: {
+        'coolify.managed': 'true',
+        'coolify.projectName': 'Main',
+        'coolify.environmentName': 'production',
+        'coolify.resourceName': project,
+        'com.docker.compose.project': project,
+        'com.docker.compose.service': service,
+      },
+    };
+  }
+
+  async function readResources() {
+    return (await settings.get('updates')).resources;
+  }
+
+  beforeAll(async () => {
+    docker.listContainers = async () => [
+      makeDockerContainer('shop', 'web'),
+      makeDockerContainer('shop', 'worker', 'web'),
+      makeDockerContainer('shop', 'db'),
+      makeDockerContainer('blog', 'web'),
+    ];
+    docker.listImages = async () => images;
+    docker.getImage = id => ({
+      inspect: async () => images.find(image => image.Id === id),
+    });
+    await patchSettings({
+      updates: {resources: {shop: {isEnabled: true, excludedServices: []}}},
+    });
+  });
+
+  it('checks the ticked images and leaves out the others', async () => {
+    const response = await post('/updates/resources/images', [
+      ['key', 'shop'],
+      ['shownServices', 'web'],
+      ['shownServices', 'worker'],
+      ['shownServices', 'db'],
+      ['services', 'web,worker'],
+    ]);
+    expect(response.statusCode).toBe(204);
+    expect(JSON.parse(response.headers['hx-trigger'])).toEqual({
+      'updates-refresh': true,
+    });
+    expect((await readResources()).shop.excludedServices).toEqual(['db']);
+  });
+
+  it('toggles only the resources the open list shows', async () => {
+    const response = await post('/updates/groups/enabled', {
+      projectName: 'Main',
+      environmentName: 'production',
+      isEnabled: 'false',
+    });
+    expect(readToast(response).message).toBe(
+      'Disabled update checks for 1 resource.',
+    );
+    expect((await readResources()).shop.isEnabled).toBe(false);
   });
 });

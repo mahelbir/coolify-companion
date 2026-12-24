@@ -24,6 +24,7 @@ import {
 import {readDockerConfig} from './registry-auth.js';
 import {listRegistryTags} from './registry-tags.js';
 import {buildUpdateRows} from './rows.js';
+import {getResourceSettings} from './settings-schema.js';
 
 const logger = createLogger('updates');
 
@@ -51,6 +52,14 @@ async function readRecords() {
   return (await state.get('updates.resources')) ?? {};
 }
 
+export async function readUpdateSettings(key) {
+  return getResourceSettings(await readResources(), key);
+}
+
+export function patchUpdateResources(resources) {
+  return patchSettings({updates: {resources}});
+}
+
 export const updateChecker = createUpdateChecker({
   listContainers: listUpdateContainers,
   listAllContainers: () => listCoolifyContainers({isAll: true}),
@@ -66,8 +75,7 @@ export const updateChecker = createUpdateChecker({
   deploy,
   verifyToken: () => verifyToken(),
   readResources,
-  writeResourceSettings: (key, patch) =>
-    patchSettings({updates: {resources: {[key]: patch}}}),
+  writeResourceSettings: (key, patch) => patchUpdateResources({[key]: patch}),
   readRecords,
   writeRecord: (key, record) =>
     patchState({updates: {resources: {[key]: record}}}),

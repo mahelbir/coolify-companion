@@ -2,10 +2,11 @@ import {groupBy, partition, Semaphore, uniq, uniqBy} from 'es-toolkit';
 import {describeTokenCheck} from '../../lib/coolify.js';
 import {groupResources} from '../../lib/docker.js';
 import {parseImageReference} from '../../lib/image-reference.js';
+import {runLimited} from '../../lib/run-limited.js';
 import {hasDigest, ImageOrigin, isBuiltByCoolify} from './images.js';
 import {isDue} from './schedule.js';
 import {toTagListUrl} from './registry-tags.js';
-import {isServiceExcluded} from './settings-schema.js';
+import {isServiceExcluded, listExcludedServices} from './settings-schema.js';
 import {CheckResult, TagCheckResult} from './state-schema.js';
 import {checkTagVersion, hasTagVersion} from './tags.js';
 
@@ -126,15 +127,6 @@ function describeFailures(failures) {
   return failures
     .map(({reference, message}) => `${reference}: ${message}`)
     .join('\n');
-}
-
-async function runLimited(semaphore, work) {
-  await semaphore.acquire();
-  try {
-    return await work();
-  } finally {
-    semaphore.release();
-  }
 }
 
 export function createUpdateChecker({
@@ -448,12 +440,10 @@ export function createUpdateChecker({
         if (!setting?.onlyServices) {
           return [];
         }
-        const excludedServices = uniq([
-          ...setting.excludedServices,
-          ...resource.serviceNames.filter(
-            service => !setting.onlyServices.includes(service),
-          ),
-        ]);
+        const excludedServices = listExcludedServices(
+          setting,
+          resource.serviceNames,
+        );
         return [[resource.key, {excludedServices, onlyServices: null}]];
       },
     );

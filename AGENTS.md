@@ -13,9 +13,15 @@ user-facing text is English.
   Tailwind 4. No client bundle: vendor scripts are served straight from `node_modules` by `src/plugins/static.js`.
   Templates link every static file through the `assetUrl` and `vendorUrl` globals (`src/lib/assets.js`), which add a
   content fingerprint, so a changed file never reaches a browser from cache; pages are sent uncached.
-- `src/features/<page>/` holds one page's logic: its settings schema, its state schema, its scheduled task and its
-  services. Its routes live in `src/routes/<page>/`, its views in `src/views/pages/<page>/`, its tests in
-  `tests/<kind>/`. A feature imports `src/lib/`, never another feature.
+- `src/features/<page>/` holds one page's logic: its settings schema, its state schema, its scheduled task, its
+  services and its operations. Its routes live in `src/routes/<page>/`, its views in `src/views/pages/<page>/`, its
+  tests in `tests/<kind>/`. A feature imports `src/lib/`, never another feature.
+- Everything the panel shows or does is an operation, so every client runs the same code: `defineOperation`
+  (`src/lib/operations.js`) binds a name, a description and an input schema to the work, and
+  `src/features/operations.js` lists them all. The operation owns the checks, the lock around a read-then-save, the
+  save and the message. A client is a thin adapter that turns its own input into the operation's plain JSON and shows
+  the outcome; the site's adapter is `src/lib/operation-routes.js`. ESLint keeps routes away from services, settings
+  and Docker, and `tests/routes/operations.test.js` fails when the site and the list drift apart.
 - `src/lib/` holds the shared pieces, one concern per file, named for what it serves; list it and reuse what fits
   before writing a helper.
 - Background work is a task: `defineTask` (`src/lib/tasks.js`) gives it one-at-a-time runs; `src/features/tasks.js`
@@ -85,8 +91,10 @@ and leaves nothing behind. Never point it at a Docker host that runs a real Cool
 - **Code style = Google TypeScript Style, tool-enforced** (Prettier, ESLint). Kebab-case files and folders, named
   exports except where Fastify autoload needs a default export.
 - HTTP status codes come from `StatusCodes` in `http-status-codes`.
-- Validate request input with Zod schemas on the route (`@fastify/type-provider-zod`); lenient query parsing
-  falls back to defaults instead of failing.
+- An operation validates its input with its own Zod schema and words the error for the person who reads it; the route
+  only decodes the form. The schema is strict, so a misspelled field is refused instead of falling back to a wider
+  default. A list query drops what the schema refuses, so it falls back to defaults instead of failing. The login has
+  no operation and validates on the route (`@fastify/type-provider-zod`).
 - A module-level constant earns a name once it is used twice, or when it is a tuning value, a pattern or data.
 - Independent awaits run together (`Promise.all`).
 - A Coolify resource is one row, keyed by its compose project; the key is a map key in settings and state, never

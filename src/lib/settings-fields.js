@@ -5,7 +5,13 @@ import {z} from 'zod';
 import {TASK_INTERVAL_MS} from './tasks.js';
 
 const UNIT_SUFFIX = /[a-z]$/i;
+const RESOURCE_KEY_PATTERN = /^[^/]+$/;
+const RESOURCE_KEY_HELP = 'Name the resource by the key the list shows.';
+const MAX_RESOURCE_KEY_LENGTH = 512;
+const ABSOLUTE_PATH_HELP = 'Must be an absolute path';
 export const INTERVAL_EXAMPLES = '30m, 12h or 1d';
+const MAX_INTERVAL_LENGTH = 64;
+const INTERVAL_HELP = `Must be a duration such as ${INTERVAL_EXAMPLES}`;
 
 export function toIntervalMs(text) {
   const input = String(text ?? '').trim();
@@ -17,17 +23,16 @@ export function toIntervalMs(text) {
 }
 
 export const intervalField = z
-  .string()
+  .string({error: INTERVAL_HELP})
   .trim()
-  .refine(
-    value => toIntervalMs(value) !== null,
-    `Must be a duration such as ${INTERVAL_EXAMPLES}`,
-  );
+  .max(MAX_INTERVAL_LENGTH, {error: INTERVAL_HELP})
+  .refine(value => toIntervalMs(value) !== null, {error: INTERVAL_HELP});
 
-export const checkboxField = z
-  .enum(['true', 'false'])
-  .optional()
-  .transform(value => value === 'true');
+export const resourceKeyField = z
+  .string({error: RESOURCE_KEY_HELP})
+  .trim()
+  .max(MAX_RESOURCE_KEY_LENGTH, {error: RESOURCE_KEY_HELP})
+  .regex(RESOURCE_KEY_PATTERN, {error: RESOURCE_KEY_HELP});
 
 export function migrateServiceEntries(value, toResourceEntry) {
   if (!isPlainObject(value) || !isPlainObject(value.services)) {
@@ -67,14 +72,7 @@ export function mergeExclusions(saved, {shown, checked}) {
   ]);
 }
 
-export function listField(arraySchema) {
-  return z.preprocess(
-    value => (value === undefined ? [] : [value].flat()),
-    arraySchema,
-  );
-}
-
 export const absolutePathField = z
-  .string()
+  .string({error: ABSOLUTE_PATH_HELP})
   .trim()
-  .refine(path.isAbsolute, 'Must be an absolute path');
+  .refine(path.isAbsolute, {error: ABSOLUTE_PATH_HELP});

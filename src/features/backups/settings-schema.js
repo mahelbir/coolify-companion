@@ -1,4 +1,4 @@
-import {minBy} from 'es-toolkit';
+import {minBy, uniq} from 'es-toolkit';
 import {z} from 'zod';
 import {
   absolutePathField,
@@ -7,15 +7,27 @@ import {
   toIntervalMs,
 } from '../../lib/settings-fields.js';
 
-export const MAX_KEEP = 100000;
+const MAX_KEEP = 100000;
 const DEFAULT_INTERVAL = '1h';
 const KEEP_ALL = 0;
+
+function createKeepField(label) {
+  const error = `${label} must be a whole number from ${KEEP_ALL} to ${MAX_KEEP}`;
+  return z
+    .number({error})
+    .int({error})
+    .min(KEEP_ALL, {error})
+    .max(MAX_KEEP, {error});
+}
+
+export const keepCountField = createKeepField('Keep count');
+export const keepDaysField = createKeepField('Keep days');
 
 export const backupsResourceSchema = z.object({
   isEnabled: z.boolean().default(false),
   interval: intervalField.default(DEFAULT_INTERVAL).catch(DEFAULT_INTERVAL),
-  keepCount: z.number().int().min(0).max(MAX_KEEP).default(2),
-  keepDays: z.number().int().min(0).max(MAX_KEEP).default(0),
+  keepCount: keepCountField.default(2),
+  keepDays: keepDaysField.default(0),
   excludedDatabases: z.array(z.string()).default([]),
   onlyServices: z.array(z.string()).nullable().default(null),
 });
@@ -27,6 +39,15 @@ export function isDatabaseExcluded(setting, database) {
     (onlyServices !== null &&
       !database.services.some(service => onlyServices.includes(service)))
   );
+}
+
+export function listExcludedDatabases(setting, databases) {
+  return uniq([
+    ...setting.excludedDatabases,
+    ...databases
+      .filter(database => isDatabaseExcluded(setting, database))
+      .map(database => database.path),
+  ]);
 }
 
 function toLongestKeep(values) {

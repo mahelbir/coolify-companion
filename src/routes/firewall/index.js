@@ -1,43 +1,36 @@
 import {StatusCodes} from 'http-status-codes';
-import {config} from '../../config/index.js';
-import {UFW_MANAGER_URL} from '../../features/firewall/detection.js';
+import {firewallOperations} from '../../features/firewall/operations.js';
 import {
-  ADDRESS_LOOKUP_URL,
-  bulkDeleteInputSchema,
-  deleteInputSchema,
-  ruleInputSchema,
-} from '../../features/firewall/rule-input.js';
-import {firewallService} from '../../features/firewall/service.js';
+  postOperation,
+  readFormList,
+  readOperation,
+} from '../../lib/operation-routes.js';
 
 const PAGE = 'pages/firewall/index.njk';
 const RULES_BLOCK = 'pages/firewall/rules.njk';
 const RULES_BLOCK_ID = 'firewall-rules';
-const INVALID_INPUT_MESSAGE = 'Check the form and try again.';
+const SELECTED_RULE_PATTERN = /^(\d+):([\s\S]+)$/;
 
-function toValidationMessage(error) {
-  return error.validation?.[0]?.message ?? INVALID_INPUT_MESSAGE;
+function toRule({number, signature}) {
+  return {number: Number(number), signature};
+}
+
+function toSelectedRule(formValue) {
+  const [, number, signature] = SELECTED_RULE_PATTERN.exec(formValue) ?? [];
+  return toRule({number, signature});
 }
 
 export default async function firewallRoutes(fastify, opts) {
-  const service = opts.firewallService ?? firewallService;
+  const operations = opts.firewallOperations ?? firewallOperations;
 
   async function renderRules(reply) {
-    return reply.page(RULES_BLOCK, await service.getRulesBlock());
+    return reply.page(RULES_BLOCK, await readOperation(operations.rulesList));
   }
 
-  function refuse(reply, message) {
-    return reply
-      .toast('error', message)
-      .code(StatusCodes.UNPROCESSABLE_ENTITY)
-      .send();
-  }
-
-  async function respond(reply, outcome) {
-    reply.toast(outcome.type, outcome.message);
-    if (!outcome.shouldRefresh) {
-      return reply.code(StatusCodes.UNPROCESSABLE_ENTITY).send();
-    }
-    return renderRules(reply);
+  function respond({reply, outcome}) {
+    return outcome.details.shouldRefresh
+      ? renderRules(reply)
+      : reply.code(StatusCodes.UNPROCESSABLE_ENTITY).send();
   }
 
   fastify.get('/', async (request, reply) => {
@@ -46,43 +39,19 @@ export default async function firewallRoutes(fastify, opts) {
     }
     return reply.page(PAGE, {
       title: 'Firewall',
-      ufwManagerUrl: UFW_MANAGER_URL,
-      ufwManagerImage: config.ufwManagerImage,
-      addressLookupUrl: ADDRESS_LOOKUP_URL,
-      ...(await service.getPage()),
+      ...(await readOperation(operations.get)),
     });
   });
 
-  fastify.post(
-    '/rules',
-    {schema: {body: ruleInputSchema}, attachValidation: true},
-    async (request, reply) => {
-      if (request.validationError) {
-        return refuse(reply, toValidationMessage(request.validationError));
-      }
-      return respond(reply, await service.addRule(request.body));
-    },
-  );
+  postOperation(fastify, '/rules', operations.ruleAdd, {respond});
 
-  fastify.post(
-    '/rules/delete',
-    {schema: {body: deleteInputSchema}, attachValidation: true},
-    async (request, reply) => {
-      if (request.validationError) {
-        return refuse(reply, toValidationMessage(request.validationError));
-      }
-      return respond(reply, await service.deleteRule(request.body));
-    },
-  );
+  postOperation(fastify, '/rules/delete', operations.rulesDelete, {
+    toInput: form => ({rules: [toRule(form)]}),
+    respond,
+  });
 
-  fastify.post(
-    '/rules/delete-selected',
-    {schema: {body: bulkDeleteInputSchema}, attachValidation: true},
-    async (request, reply) => {
-      if (request.validationError) {
-        return refuse(reply, toValidationMessage(request.validationError));
-      }
-      return respond(reply, await service.deleteRules(request.body.rules));
-    },
-  );
+  postOperation(fastify, '/rules/delete-selected', operations.rulesDelete, {
+    toInput: form => ({rules: readFormList(form.rules).map(toSelectedRule)}),
+    respond,
+  });
 }

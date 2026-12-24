@@ -1,4 +1,4 @@
-import {minBy} from 'es-toolkit';
+import {minBy, uniq} from 'es-toolkit';
 import {z} from 'zod';
 import {
   intervalField,
@@ -48,6 +48,13 @@ export function isServiceExcluded(setting, service) {
     (setting?.excludedServices ?? []).includes(service) ||
     (onlyServices !== null && !onlyServices.includes(service))
   );
+}
+
+export function listExcludedServices(setting, services) {
+  return uniq([
+    ...setting.excludedServices,
+    ...services.filter(service => isServiceExcluded(setting, service)),
+  ]);
 }
 
 export const updatesSettingsSchema = z

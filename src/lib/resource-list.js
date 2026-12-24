@@ -1,10 +1,9 @@
 import {orderBy} from 'es-toolkit';
 import {z} from 'zod';
 
-export const PAGE_SIZES = Object.freeze([10, 25, 50, 100]);
-export const DEFAULT_PAGE_SIZE = 50;
-export const PAGE_SIZE_COOKIE = 'pageSize';
-const PAGE_SIZE_COOKIE_MAX_AGE_S = 365 * 24 * 60 * 60;
+const PAGE_SIZES = Object.freeze([10, 25, 50, 100]);
+const DEFAULT_PAGE_SIZE = 50;
+const MAX_SEARCH_LENGTH = 200;
 const SEARCH_FIELDS = Object.freeze([
   'projectName',
   'environmentName',
@@ -20,33 +19,14 @@ const SORT_FIELDS = Object.freeze([
   'service',
 ]);
 
-const pageSizeField = z.coerce
-  .number()
-  .int()
-  .refine(value => PAGE_SIZES.includes(value));
-
-function getQuerySchema(filterKeys) {
-  return z.object({
-    q: z.string().trim().max(200).catch(''),
-    filter: z.enum(filterKeys).catch(filterKeys[0]),
-    page: z.coerce.number().int().min(1).catch(1),
-    size: pageSizeField.optional().catch(undefined),
+export function createResourceListInput(filters) {
+  const filterKeys = filters.map(option => option.key);
+  return z.strictObject({
+    q: z.string().trim().max(MAX_SEARCH_LENGTH).default(''),
+    filter: z.enum(filterKeys).default(filterKeys[0]),
+    page: z.number().int().min(1).default(1),
+    size: z.literal([...PAGE_SIZES]).default(DEFAULT_PAGE_SIZE),
   });
-}
-
-export function readResourceListQuery(request, reply, filterKeys) {
-  const query = getQuerySchema(filterKeys).parse(request.query ?? {});
-  if (query.size !== undefined) {
-    reply.setCookie(PAGE_SIZE_COOKIE, String(query.size), {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      maxAge: PAGE_SIZE_COOKIE_MAX_AGE_S,
-    });
-    return query;
-  }
-  const saved = pageSizeField.safeParse(request.cookies?.[PAGE_SIZE_COOKIE]);
-  return {...query, size: saved.success ? saved.data : DEFAULT_PAGE_SIZE};
 }
 
 function matchesSearch(row, q) {

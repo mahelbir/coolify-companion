@@ -4,6 +4,7 @@ import view from '@fastify/view';
 import fp from 'fastify-plugin';
 import nunjucks from 'nunjucks';
 import {config} from '../config/index.js';
+import {ADDRESS_LOOKUP_URL} from '../features/firewall/rule-input.js';
 import {getCoolifyPublicUrl} from '../lib/coolify.js';
 import {formatDateTime, formatRelative} from '../lib/datetime.js';
 import {buildNav} from '../lib/nav.js';
@@ -28,6 +29,7 @@ export function configureViewEnvironment(env) {
   env.addGlobal('icons', icons);
   env.addGlobal('assetUrl', toAssetUrl);
   env.addGlobal('vendorUrl', toVendorUrl);
+  env.addGlobal('addressLookupUrl', ADDRESS_LOOKUP_URL);
   env.addGlobal('intervalExamples', INTERVAL_EXAMPLES);
   env.addGlobal('pollInterval', POLL_INTERVAL);
   env.addFilter('relativeTime', formatRelative);

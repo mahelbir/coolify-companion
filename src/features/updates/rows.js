@@ -29,10 +29,6 @@ export const UPDATE_FILTERS = Object.freeze([
   },
 ]);
 
-export const UPDATE_FILTER_KEYS = Object.freeze(
-  UPDATE_FILTERS.map(option => option.key),
-);
-
 const STATUS_BY_RESULT = Object.freeze({
   [CheckResult.UP_TO_DATE]: {type: 'success', label: 'Up to date'},
   [CheckResult.OUTDATED]: {type: 'warning', label: 'Newer image found'},
@@ -204,7 +200,6 @@ export function buildUpdateRows({
       isLocked,
       isEnabled,
       hasCheckedImage,
-      excludedServices: setting.excludedServices,
       dismissedTagChecks: setting.dismissedTagChecks,
       interval: setting.interval,
       isChecking: isRowChecking,

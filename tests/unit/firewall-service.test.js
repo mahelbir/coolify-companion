@@ -71,13 +71,12 @@ const RULES = [
   '[ 3] 6379/tcp                   ALLOW FWD   10.0.0.5',
 ];
 
-describe('deleteRule', () => {
+describe('deleteRules with one rule', () => {
   it('deletes when the number still points at the same rule', async () => {
     const {service, state} = createFakes({rules: RULES});
-    const outcome = await service.deleteRule({
-      number: 2,
-      signature: '5432/tcp ALLOW FWD 10.0.0.0/24',
-    });
+    const outcome = await service.deleteRules([
+      {number: 2, signature: '5432/tcp ALLOW FWD 10.0.0.0/24'},
+    ]);
     expect(outcome).toMatchObject({type: 'success', shouldRefresh: true});
     expect(state.calls.at(-1)).toEqual(['ufw', '--force', 'delete', '2']);
   });
@@ -85,10 +84,9 @@ describe('deleteRule', () => {
   it('refuses when the rules shifted', async () => {
     const {service, state} = createFakes({rules: RULES});
     state.rules.splice(1, 1);
-    const outcome = await service.deleteRule({
-      number: 2,
-      signature: '5432/tcp ALLOW FWD 10.0.0.0/24',
-    });
+    const outcome = await service.deleteRules([
+      {number: 2, signature: '5432/tcp ALLOW FWD 10.0.0.0/24'},
+    ]);
     expect(outcome).toMatchObject({type: 'error', shouldRefresh: true});
     expect(outcome.message).toContain('changed');
     expect(state.calls.some(argv => argv[2] === 'delete')).toBe(false);
@@ -96,10 +94,9 @@ describe('deleteRule', () => {
 
   it('refuses a rule that covers SSH even when called directly', async () => {
     const {service, state} = createFakes({rules: RULES});
-    const outcome = await service.deleteRule({
-      number: 1,
-      signature: '22/tcp ALLOW IN Anywhere',
-    });
+    const outcome = await service.deleteRules([
+      {number: 1, signature: '22/tcp ALLOW IN Anywhere'},
+    ]);
     expect(outcome.type).toBe('error');
     expect(outcome.message).toContain('locked');
     expect(state.calls.some(argv => argv[2] === 'delete')).toBe(false);

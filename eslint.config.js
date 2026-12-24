@@ -8,6 +8,25 @@ const KEBAB_FILE_NAME = '?(_)+([a-z0-9])*(-+([a-z0-9]))';
 const BARE_BUILTINS = builtinModules
   .filter(name => !name.startsWith('node:'))
   .map(name => ({name, message: `Import it as "node:${name}".`}));
+const HOST_PACKAGES = [
+  'dockerode',
+  'node:child_process',
+  'node:fs',
+  'node:fs/promises',
+].map(name => ({name, message: 'A route leaves the host to an operation.'}));
+const HOST_MODULES = [
+  './src/features/tasks.js',
+  './src/lib/coolify.js',
+  './src/lib/docker.js',
+  './src/lib/host-fs.js',
+  './src/lib/settings.js',
+  './src/lib/storage.js',
+  './src/lib/tasks.js',
+];
+const SITE_MODULES = [
+  './src/lib/operation-routes.js',
+  './src/lib/resource-list-query.js',
+];
 
 export default [
   {
@@ -84,6 +103,23 @@ export default [
               from: ['./tests'],
               message: 'Shipped code never imports from a tests tree.',
             },
+            {
+              target: ['./src/routes'],
+              from: ['./src/features/*/!(operations).js'],
+              message: 'A route reaches a feature only through its operations.',
+            },
+            {
+              target: ['./src/routes'],
+              from: HOST_MODULES,
+              message:
+                'A route leaves settings, Docker and Coolify to an operation.',
+            },
+            {
+              target: ['./src/features'],
+              from: SITE_MODULES,
+              message:
+                'A feature knows nothing about forms, cookies or replies.',
+            },
           ],
         },
       ],
@@ -92,6 +128,15 @@ export default [
   {
     files: ['tests/e2e/**'],
     languageOptions: {globals: {...globals.node, ...globals.browser}},
+  },
+  {
+    files: ['src/routes/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {paths: [...BARE_BUILTINS, ...HOST_PACKAGES]},
+      ],
+    },
   },
   {
     files: ['src/**', 'scripts/**', 'tests/**'],

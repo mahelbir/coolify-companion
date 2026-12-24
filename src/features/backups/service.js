@@ -1,7 +1,12 @@
+import {omit} from 'es-toolkit';
+import ms from 'ms';
 import {groupResources} from '../../lib/docker.js';
 import {resolveHostPath} from '../../lib/host-fs.js';
 import {createLogger} from '../../lib/logger.js';
+import {QUIET_PERIOD_MS} from './coolify-staging.js';
 import {describeError} from './file-walk.js';
+import {HOLD_MS, MAX_RUN_GAP_MS} from './hold.js';
+import {COOLIFY_BACKUPS_PATH} from './layout.js';
 import {
   deleteLeftoverSnapshots,
   findLeftoverSnapshots,
@@ -29,13 +34,16 @@ export const BACKUP_FILTERS = Object.freeze([
     match: row => row.lastSnapshot?.status === 'error',
   },
 ]);
-export const BACKUP_FILTER_KEYS = BACKUP_FILTERS.map(filter => filter.key);
+
+const HOLD_DURATION = ms(HOLD_MS, {long: true});
+const RUN_GAP_DURATION = ms(MAX_RUN_GAP_MS, {long: true});
+const QUIET_PERIOD_DURATION = ms(QUIET_PERIOD_MS, {long: true});
 
 const pendingSnapshots = new Set();
 const pendingScans = new Set();
 let activeScan = null;
 
-export function describeRunActivity(current) {
+function describeRunActivity(current) {
   const isRunning = backupsTask.isRunning;
   const isStarted =
     current.lastRunAt !== null &&
@@ -43,6 +51,24 @@ export function describeRunActivity(current) {
   return {
     isRunning,
     runningSince: isRunning && isStarted ? current.lastRunAt : null,
+  };
+}
+
+export async function loadBackupsOverview() {
+  const [config, current] = await Promise.all([
+    readBackupsSettings(),
+    readBackupsState(),
+  ]);
+  return {
+    config: omit(config, ['resources']),
+    backups: omit(current, ['resources']),
+    holdDuration: HOLD_DURATION,
+    runGapDuration: RUN_GAP_DURATION,
+    quietPeriodDuration: QUIET_PERIOD_DURATION,
+    coolifyBackupsPath: COOLIFY_BACKUPS_PATH,
+    isHeld: current.holdUntil !== null && backupsDeps.now() < current.holdUntil,
+    isScanning: isScanning(),
+    run: describeRunActivity(current),
   };
 }
 
@@ -170,7 +196,7 @@ export async function loadBackupRows() {
   const rows = [...groupBackupResources(containers).values()].map(group =>
     toRow(group, {config, current, links}),
   );
-  return {rows, dockerError, config, current};
+  return {rows, dockerError};
 }
 
 async function loadResourcePresence() {
@@ -271,8 +297,8 @@ export async function removeLeftoverSnapshots(databasePath) {
 }
 
 export async function loadBackupRow(key) {
-  const {rows} = await loadBackupRows();
-  return rows.find(row => row.key === key) ?? null;
+  const {rows, dockerError} = await loadBackupRows();
+  return {row: rows.find(row => row.key === key) ?? null, dockerError};
 }
 
 export async function loadResourceScan(key) {
