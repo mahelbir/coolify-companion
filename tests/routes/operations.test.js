@@ -4,18 +4,22 @@ import {buildApp} from '../../src/build.js';
 import {operations} from '../../src/features/operations.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-const SESSION_URLS = new Set(['/login', '/logout']);
-const NAME_PATTERN = /^(updates|backups|firewall|settings)(_[a-z]+)+$/;
+const SESSION_URLS = new Set(['/login', '/logout', '/connect/approve/:uid']);
+const NAME_PATTERN = /^(updates|backups|firewall|settings|mcp)(_[a-z]+)+$/;
 
 let app;
 const unsafeRoutes = [];
+const sessionlessRoutes = [];
 
 beforeAll(async () => {
   app = buildApp({logger: false});
   app.addHook('onRoute', ({method, url, config}) => {
-    const isSafe = [method].flat().every(name => SAFE_METHODS.has(name));
+    const methods = [method].flat().filter(name => name !== 'HEAD');
+    const isSafe = methods.every(name => SAFE_METHODS.has(name));
     const pathname = url.replace(/\/$/, '');
-    if (!isSafe && !SESSION_URLS.has(pathname)) {
+    if (config?.isSessionless) {
+      sessionlessRoutes.push(...methods.map(name => `${name} ${pathname}`));
+    } else if (!isSafe && !SESSION_URLS.has(pathname)) {
       unsafeRoutes.push({
         url: pathname,
         operationName: config?.operationName,
@@ -44,6 +48,23 @@ describe('the operations of the panel', () => {
     expect(
       unsafeRoutes.filter(route => !names.includes(route.operationName)),
     ).toEqual([]);
+  });
+
+  it('are reached without a session only through the MCP addresses', () => {
+    expect([...new Set(sessionlessRoutes)].sort()).toEqual([
+      'DELETE /mcp',
+      'GET /.well-known/*',
+      'GET /.well-known/oauth-authorization-server',
+      'GET /.well-known/oauth-protected-resource',
+      'GET /.well-known/oauth-protected-resource/mcp',
+      'GET /.well-known/openid-configuration',
+      'GET /mcp',
+      'GET /mcp/jwks',
+      'POST /mcp',
+      'POST /mcp/register',
+      'POST /mcp/revoke',
+      'POST /mcp/token',
+    ]);
   });
 
   it('are all on the site when they change something', () => {

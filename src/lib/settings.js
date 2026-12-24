@@ -2,6 +2,8 @@ import {FileSettingsStore, Settings} from '@mahelbir/settings';
 import {z} from 'zod';
 import {backupsSettingsSchema} from '../features/backups/settings-schema.js';
 import {backupsStateSchema} from '../features/backups/state-schema.js';
+import {mcpSettingsSchema} from '../features/mcp/settings-schema.js';
+import {mcpStateSchema} from '../features/mcp/state-schema.js';
 import {updatesSettingsSchema} from '../features/updates/settings-schema.js';
 import {updatesStateSchema} from '../features/updates/state-schema.js';
 import {createLogger} from './logger.js';
@@ -17,11 +19,13 @@ export const settingsSchema = z.object({
     .prefault({}),
   updates: updatesSettingsSchema,
   backups: backupsSettingsSchema,
+  mcp: mcpSettingsSchema,
 });
 
 export const stateSchema = z.object({
   updates: updatesStateSchema,
   backups: backupsStateSchema,
+  mcp: mcpStateSchema,
 });
 
 function createSettings(name, schema) {
@@ -43,5 +47,10 @@ export async function patchSettings(params) {
 
 export async function patchState(params) {
   await state.patch(params);
+  await state.reload();
+}
+
+export async function putState(params) {
+  await state.put(params);
   await state.reload();
 }

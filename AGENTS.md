@@ -20,8 +20,9 @@ user-facing text is English.
   (`src/lib/operations.js`) binds a name, a description and an input schema to the work, and
   `src/features/operations.js` lists them all. The operation owns the checks, the lock around a read-then-save, the
   save and the message. A client is a thin adapter that turns its own input into the operation's plain JSON and shows
-  the outcome; the site's adapter is `src/lib/operation-routes.js`. ESLint keeps routes away from services, settings
-  and Docker, and `tests/routes/operations.test.js` fails when the site and the list drift apart.
+  the outcome; the site's adapter is `src/lib/operation-routes.js`, the MCP server's is `src/lib/operation-tools.js`.
+  ESLint keeps routes away from services, settings and Docker, and `tests/routes/operations.test.js` and
+  `tests/routes/mcp.test.js` fail when the site or the MCP tools drift from the list.
 - `src/lib/` holds the shared pieces, one concern per file, named for what it serves; list it and reuse what fits
   before writing a helper.
 - Background work is a task: `defineTask` (`src/lib/tasks.js`) gives it one-at-a-time runs; `src/features/tasks.js`
@@ -72,7 +73,7 @@ and leaves nothing behind. Never point it at a Docker host that runs a real Cool
 ## Security model
 
 - The login is on by default. One password guards every page; health,
-  static assets and the login page stay open. Coolify generates it on the first deploy and shows it in the resource's
+  static assets, the login page and the sessionless routes stay open. Coolify generates it on the first deploy and shows it in the resource's
   environment variables; outside Coolify it comes from `.env`. A weak password stops the app at start, and the
   strength rules in `src/config/schema.js` must keep accepting the value Coolify generates. An empty one turns the
   login off for setups behind an authenticating proxy; then anything that reaches the panel, other containers on the
@@ -83,6 +84,17 @@ and leaves nothing behind. Never point it at a Docker host that runs a real Cool
   panel reads no proxy headers.
 - Every unsafe request carries the CSRF token: htmx sends it as a header from the body attributes, a plain form
   as a `_csrf` field.
+- A sessionless route (`isSessionless` in its route config) is called by a program without a browser session, so it
+  skips the login and the CSRF token and brings its own check. It lives under `/mcp` or `/.well-known`, the only paths
+  an authenticating proxy has to let through; `tests/routes/operations.test.js` lists every one.
+- MCP is off until the Settings page turns it on, and a connected tool can do everything the panel can. The panel is
+  its own OAuth server, built on `oidc-provider` in `src/features/mcp/`: the administrator allows each tool on the
+  `/connect` pages, which stay behind the login or the proxy. A caller nobody allowed leaves nothing on the disk and
+  makes the panel fetch nothing: a client id carries its own signed description, and a connection is saved, its tokens
+  hashed, only when an allowed tool collects them. Public addresses come from the saved setting, never from a request.
+- `oidc-provider` is pinned to an exact version, because its support for client metadata documents changes in minor
+  releases and `src/features/mcp/token-storage.js` reuses its memory adapter. An upgrade is done when
+  `tests/routes/mcp.test.js` and `tests/e2e/mcp.spec.js` pass.
 - The container is privileged with the host PID namespace, the Docker socket and the host root mounted. Treat
   every path, command argument and label from Docker or the host as untrusted input.
 

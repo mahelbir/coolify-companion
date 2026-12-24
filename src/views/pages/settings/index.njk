@@ -8,7 +8,7 @@
 ] %}
 
 {% block content %}
-{{ pageHeader('Settings', 'Connection to Coolify and how this panel looks.') }}
+{{ pageHeader('Settings', 'Connections to Coolify and AI tools, and how this panel looks.') }}
 <div class="flex flex-col gap-4">
   {% if not isLoginRequired %}
   {% call callout('danger', 'Login is off') %}
@@ -20,6 +20,10 @@
   {% if apiSourceRanges | length %}
   <p class="mt-4 text-[11px] text-neutral-500 dark:text-fg-faint">Coolify answers API calls only from allowed addresses. If it refuses the token test, add <code class="font-mono text-neutral-700 dark:text-fg-dim">{{ apiSourceRanges | join(', ') }}</code> to Allowed IPs under Settings &gt; Advanced in Coolify.</p>
   {% endif %}
+  {% endcall %}
+
+  {% call card('AI tools (MCP)', 'Let AI tools do everything you can do in this panel.') %}
+  {% include "pages/settings/mcp.njk" %}
   {% endcall %}
 
   {% call card('Appearance', 'Saved in this browser only.') %}

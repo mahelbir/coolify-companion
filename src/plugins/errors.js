@@ -1,52 +1,46 @@
 import fp from 'fastify-plugin';
 import {getReasonPhrase, StatusCodes} from 'http-status-codes';
+import {toPublicError} from '../lib/public-error.js';
 
-function toStatusCode(error) {
-  const code = error.statusCode ?? StatusCodes.INTERNAL_SERVER_ERROR;
-  return code >= StatusCodes.BAD_REQUEST
-    ? code
-    : StatusCodes.INTERNAL_SERVER_ERROR;
-}
-
-function toMessage(error, statusCode) {
-  return statusCode < StatusCodes.INTERNAL_SERVER_ERROR
-    ? error.message
-    : 'Something went wrong. The server log has the details.';
+function sendError(reply, {statusCode, heading, message}) {
+  reply.code(statusCode);
+  if (reply.request.isSessionless) {
+    return reply.send({error: getReasonPhrase(statusCode), message});
+  }
+  return reply.viewAsync('pages/error.njk', {
+    statusCode,
+    heading,
+    message,
+    isNavigable: true,
+    csrfToken: '',
+    cspNonce: reply.cspNonce?.script,
+  });
 }
 
 export default fp(
   async function errorsPlugin(fastify) {
     fastify.setErrorHandler(async (error, request, reply) => {
-      const statusCode = toStatusCode(error);
-      if (statusCode >= StatusCodes.INTERNAL_SERVER_ERROR) {
+      const {statusCode, isInternal, message} = toPublicError(error);
+      if (isInternal) {
         request.log.error({err: error}, 'Request failed');
       }
-      const message = toMessage(error, statusCode);
-      reply.code(statusCode);
       if (request.isHtmx) {
-        return reply.toast('error', message).send();
+        return reply.code(statusCode).toast('error', message).send();
       }
-      return reply.viewAsync('pages/error.njk', {
+      return sendError(reply, {
         statusCode,
         heading: getReasonPhrase(statusCode),
         message,
-        isNavigable: true,
-        csrfToken: '',
-        cspNonce: reply.cspNonce?.script,
       });
     });
 
-    fastify.setNotFoundHandler(async (request, reply) => {
-      reply.code(StatusCodes.NOT_FOUND);
-      return reply.viewAsync('pages/error.njk', {
+    fastify.setNotFoundHandler(async (request, reply) =>
+      sendError(reply, {
         statusCode: StatusCodes.NOT_FOUND,
         heading: 'Page not found',
         message: 'There is nothing at this address.',
-        isNavigable: true,
-        csrfToken: '',
-        cspNonce: reply.cspNonce?.script,
-      });
-    });
+      }),
+    );
   },
   {name: 'errors', dependencies: ['view']},
 );

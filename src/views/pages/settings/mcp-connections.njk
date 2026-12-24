@@ -1,0 +1,27 @@
+{% from "components/ui.njk" import confirmButton %}
+<section id="mcp-connections" class="flex flex-col gap-3" hx-get="/settings/mcp/connections" hx-trigger="focus from:window" hx-target="this" hx-swap="outerMorph">
+  <h3 class="text-sm! font-medium!">Connected tools</h3>
+  {% if mcp.connections.length %}
+  <ul class="flex flex-col divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-white/[0.08] dark:border-white/[0.08]">
+    {% for connection in mcp.connections %}
+    {% set tool = connection.clientName or 'A tool without a name' %}
+    <li id="mcp-connection-{{ connection.id }}" class="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+      <div class="min-w-0">
+        <p class="truncate text-[13px] font-medium">{{ tool }}</p>
+        <p class="text-[11px] text-neutral-500 dark:text-fg-faint">
+          <span title="{{ connection.connectedAt | dateTime }}">Connected {{ connection.connectedAt | relativeTime }}</span> · <span title="{{ connection.usedAt | dateTime }}">active {{ connection.usedAt | relativeTime }}</span>
+        </p>
+      </div>
+      {{ confirmButton('Disconnect', 'Disconnect ' ~ tool ~ '?', 'It loses access at once. To use it again, sign in from the tool and allow it here.', {
+        'hx-post': '/settings/mcp/connections/delete',
+        'hx-vals': {id: connection.id} | dump,
+        'hx-target': '#mcp',
+        'hx-swap': 'outerHTML'
+      }, 'Disconnect') }}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-[12px] text-neutral-500 dark:text-fg-dim">No tool is connected yet. A tool shows up here after you allow it in the browser.</p>
+  {% endif %}
+</section>

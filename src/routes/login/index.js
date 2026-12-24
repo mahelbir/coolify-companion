@@ -2,15 +2,16 @@ import {StatusCodes} from 'http-status-codes';
 import {z} from 'zod';
 import {toSafeNextPath} from '../../lib/session.js';
 
-const MAX_INPUT_LENGTH = 2048;
+const MAX_PASSWORD_LENGTH = 2048;
+const MAX_NEXT_LENGTH = 8192;
 
-const loginQuerySchema = z.object({
-  next: z.string().max(MAX_INPUT_LENGTH).optional().catch(undefined),
-});
+const nextField = z.string().max(MAX_NEXT_LENGTH).optional().catch(undefined);
+
+const loginQuerySchema = z.object({next: nextField});
 
 const loginBodySchema = z.object({
-  password: z.string().max(MAX_INPUT_LENGTH).catch(''),
-  next: z.string().max(MAX_INPUT_LENGTH).optional().catch(undefined),
+  password: z.string().max(MAX_PASSWORD_LENGTH).catch(''),
+  next: nextField,
 });
 
 function renderLogin(reply, {next, error = ''}) {

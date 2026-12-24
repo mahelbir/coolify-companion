@@ -1,9 +1,9 @@
 import fp from 'fastify-plugin';
 import {StatusCodes} from 'http-status-codes';
 import {config} from '../config/index.js';
+import {isSecretMatch} from '../lib/secret-match.js';
 import {
   createSessionValue,
-  isPasswordMatch,
   isSessionValid,
   SESSION_MAX_AGE_MS,
   toPasswordTag,
@@ -28,7 +28,7 @@ export default fp(
 
     fastify.decorate('isLoginRequired', isLoginRequired);
     fastify.decorate('isPasswordMatch', input =>
-      isPasswordMatch(input, password),
+      isSecretMatch(input, password),
     );
 
     fastify.decorateRequest('isSignedIn', {
@@ -63,7 +63,7 @@ export default fp(
 
     fastify.addHook('onRequest', async (request, reply) => {
       const {pathname, search} = new URL(request.url, 'http://local');
-      if (isOpenPath(pathname) || request.isSignedIn) {
+      if (isOpenPath(pathname) || request.isSessionless || request.isSignedIn) {
         return;
       }
       if (request.isHtmx) {

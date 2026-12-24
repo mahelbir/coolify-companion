@@ -9,6 +9,8 @@ A small web panel that runs next to [Coolify](https://coolify.io) and handles se
   finished Coolify database backups into it and takes consistent snapshots of SQLite databases in the resources you
   pick.
 - **Firewall**: manages UFW rules for Docker through [ufw-manager](https://github.com/mahelbir/ufw-manager).
+- **AI tools**: lets Claude Code, Codex, Antigravity, OpenCode and other tools that speak
+  [MCP](https://modelcontextprotocol.io) do everything you can do in the panel. Off until you turn it on.
 
 Coolify Companion is not affiliated with or endorsed by Coolify or coolLabs.
 
@@ -36,6 +38,19 @@ Coolify Companion is not affiliated with or endorsed by Coolify or coolLabs.
 
 The container runs privileged with the host root and the Docker socket mounted. The other environment variables are in
 `.env.example`.
+
+## Connecting AI tools
+
+1. Open **Settings** at the address your tools will use and turn on **AI tools (MCP)**. It has to be an `https` address
+   or `localhost`.
+2. Pick your tool there and copy its setup text. It holds only the address, so you can commit it.
+3. Sign in from the tool. The browser opens the panel, and you allow the tool.
+
+Each tool on each computer gets its own access, which you end with **Disconnect** in **Settings**. Tools that call from
+the internet, such as Claude on the web, need a public `https` address on port 443.
+
+Behind an authenticating proxy, such as Cloudflare Access or Authelia, let only `/mcp` and `/.well-known` through
+without its login. The panel checks every call to `/mcp` itself.
 
 ## Updating
 

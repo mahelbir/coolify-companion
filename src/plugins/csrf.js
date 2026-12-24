@@ -25,8 +25,14 @@ export default fp(
       },
     });
 
+    fastify.decorateRequest('isSessionless', {
+      getter() {
+        return this.routeOptions.config?.isSessionless === true;
+      },
+    });
+
     fastify.addHook('preValidation', (request, reply, done) => {
-      if (SAFE_METHODS.has(request.method)) {
+      if (SAFE_METHODS.has(request.method) || request.isSessionless) {
         return done();
       }
       fastify.csrfProtection(request, reply, done);

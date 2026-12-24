@@ -191,6 +191,20 @@
 </div>
 {% endmacro %}
 
+{% macro copyButton(text, label='Copy') %}
+<button type="button" class="button shrink-0" data-copy-text="{{ text }}"
+  x-data="{
+    async copy() {
+      try {
+        await navigator.clipboard.writeText(this.$el.dataset.copyText);
+        this.$dispatch('toast', {type: 'success', message: 'Copied.'});
+      } catch {
+        this.$dispatch('toast', {type: 'error', message: 'The browser did not allow copying. Select the text and copy it yourself.'});
+      }
+    }
+  }" @click="copy()">{{ icon('copy', 'size-3.5') }} {{ label }}</button>
+{% endmacro %}
+
 {% macro confirmButton(label, title, message, attrs={}, confirmLabel='Confirm', buttonClass='button', isDanger=true) %}
 <div x-data="{ isOpen: false }" class="confirm-action inline-flex" @keydown.escape.window="isOpen = false">
   <button type="button" class="{{ buttonClass }}" @click="isOpen = true">{{ caller() if caller else label }}</button>

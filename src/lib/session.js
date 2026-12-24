@@ -1,4 +1,4 @@
-import {createHash, createHmac, timingSafeEqual} from 'node:crypto';
+import {createHmac} from 'node:crypto';
 import ms from 'ms';
 
 export const SESSION_MAX_AGE_MS = ms('30d');
@@ -14,15 +14,10 @@ export function toCookieNames(cookieKey) {
   return Object.freeze({
     session: `companion_session_${scope}`,
     csrf: `companion_csrf_${scope}`,
+    connectSession: `companion_connect_session_${scope}`,
+    connectInteraction: `companion_connect_interaction_${scope}`,
+    connectResume: `companion_connect_resume_${scope}`,
   });
-}
-
-function digest(value) {
-  return createHash('sha256').update(value).digest();
-}
-
-export function isPasswordMatch(input, password) {
-  return timingSafeEqual(digest(String(input ?? '')), digest(password));
 }
 
 export function toPasswordTag(password, key) {

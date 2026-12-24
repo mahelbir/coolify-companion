@@ -1,3 +1,4 @@
+import {mcpOperations} from '../../features/mcp/operations.js';
 import {settingsOperations} from '../../features/settings/operations.js';
 import {
   postOperation,
@@ -8,14 +9,24 @@ import {OutcomeStatus} from '../../lib/operations.js';
 
 const PAGE = 'pages/settings/index.njk';
 const TOKEN_FORM = 'pages/settings/token-form.njk';
+const MCP_BLOCK = 'pages/settings/mcp.njk';
+const MCP_CONNECTIONS = 'pages/settings/mcp-connections.njk';
+
+function renderMcp(context) {
+  const {reply, outcome} = context;
+  return outcome.status === OutcomeStatus.INVALID
+    ? sendEmpty(context)
+    : reply.page(MCP_BLOCK, {mcp: outcome.details});
+}
 
 export default async function settingsRoutes(fastify) {
-  fastify.get('/', async (request, reply) =>
-    reply.page(PAGE, {
-      title: 'Settings',
-      ...(await readOperation(settingsOperations.get)),
-    }),
-  );
+  fastify.get('/', async (request, reply) => {
+    const [settings, mcp] = await Promise.all([
+      readOperation(settingsOperations.get),
+      readOperation(mcpOperations.get),
+    ]);
+    return reply.page(PAGE, {title: 'Settings', ...settings, mcp});
+  });
 
   postOperation(fastify, '/token', settingsOperations.tokenSave, {
     respond: context =>
@@ -25,4 +36,23 @@ export default async function settingsRoutes(fastify) {
   });
 
   postOperation(fastify, '/token/test', settingsOperations.tokenTest);
+
+  fastify.get('/mcp/connections', async (request, reply) =>
+    reply.page(MCP_CONNECTIONS, {mcp: await readOperation(mcpOperations.get)}),
+  );
+
+  postOperation(fastify, '/mcp/enable', mcpOperations.enable, {
+    respond: renderMcp,
+  });
+
+  postOperation(fastify, '/mcp/disable', mcpOperations.disable, {
+    respond: renderMcp,
+  });
+
+  postOperation(
+    fastify,
+    '/mcp/connections/delete',
+    mcpOperations.connectionDelete,
+    {respond: renderMcp},
+  );
 }

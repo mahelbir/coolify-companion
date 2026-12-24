@@ -1,7 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
   createSessionValue,
-  isPasswordMatch,
   isSessionValid,
   SESSION_MAX_AGE_MS,
   toCookieNames,
@@ -16,15 +15,6 @@ describe('toCookieNames', () => {
     expect(names.csrf).toMatch(/^companion_csrf_[0-9a-f]{8}$/);
     expect(toCookieNames('first-key')).toEqual(names);
     expect(toCookieNames('second-key').session).not.toBe(names.session);
-  });
-});
-
-describe('isPasswordMatch', () => {
-  it('matches only the same password', () => {
-    expect(isPasswordMatch('secret', 'secret')).toBe(true);
-    expect(isPasswordMatch('Secret', 'secret')).toBe(false);
-    expect(isPasswordMatch('', 'secret')).toBe(false);
-    expect(isPasswordMatch(undefined, 'secret')).toBe(false);
   });
 });
 
