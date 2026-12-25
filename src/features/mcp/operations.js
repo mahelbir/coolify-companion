@@ -26,11 +26,12 @@ function toConnectionRow({id, client, redirectUri, connectedAt, usedAt}) {
 }
 
 async function readMcpStatus() {
-  const {isEnabled, address} = await settings.get('mcp');
+  const {isEnabled, address, isCoolifyIncluded} = await settings.get('mcp');
   const endpoint = isEnabled ? `${address}${MCP_PATH}` : null;
   return {
     isEnabled,
     address,
+    isCoolifyIncluded,
     endpoint,
     setupGuides: isEnabled ? buildSetupGuides(endpoint) : [],
     connections: (await connections.list()).map(toConnectionRow),
@@ -41,7 +42,7 @@ export const mcpOperations = Object.freeze({
   get: defineOperation({
     name: 'mcp_get',
     description:
-      'Read whether AI tools can connect to this panel over MCP, the address they use, how to set each tool up and which tools are connected.',
+      "Read whether AI tools can connect to this panel over MCP, the address they use, whether Coolify's own tools are included, how to set each tool up and which tools are connected.",
     input: emptyInput,
     isReadOnly: true,
     run: async () => succeed('', await readMcpStatus()),
@@ -81,6 +82,23 @@ export const mcpOperations = Object.freeze({
         await patchSettings({mcp: {isEnabled: false}});
         await connections.clear();
         return succeed('MCP is off.', await readMcpStatus());
+      }),
+  }),
+
+  coolifySave: defineOperation({
+    name: 'mcp_coolify_save',
+    description:
+      "Choose whether connected tools also get everything Coolify's own MCP server offers, through this connection. It works while the MCP server is on in Coolify, and the saved API token decides what the tools can do there. A tool sees the change when it reads the tool list again.",
+    input: z.strictObject({isIncluded: z.boolean()}),
+    run: ({isIncluded}) =>
+      runLimited(settingsMutex, async () => {
+        await patchSettings({mcp: {isCoolifyIncluded: isIncluded}});
+        return succeed(
+          isIncluded
+            ? "Coolify's tools are included."
+            : "Coolify's tools are left out.",
+          await readMcpStatus(),
+        );
       }),
   }),
 

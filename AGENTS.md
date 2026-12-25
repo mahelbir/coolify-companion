@@ -23,6 +23,9 @@ user-facing text is English.
   the outcome; the site's adapter is `src/lib/operation-routes.js`, the MCP server's is `src/lib/operation-tools.js`.
   ESLint keeps routes away from services, settings and Docker, and `tests/routes/operations.test.js` and
   `tests/routes/mcp.test.js` fail when the site or the MCP tools drift from the list.
+- Coolify's own MCP server is reachable through the panel's one as a plain proxy: whatever the panel has no operation
+  for goes to Coolify as it came, and the answer comes back unchanged (`src/features/mcp/coolify-upstream.js`). The code
+  never names a Coolify tool, prompt or permission, so a new Coolify version needs no change here.
 - `src/lib/` holds the shared pieces, one concern per file, named for what it serves; list it and reuse what fits
   before writing a helper.
 - Background work is a task: `defineTask` (`src/lib/tasks.js`) gives it one-at-a-time runs; `src/features/tasks.js`
@@ -87,11 +90,13 @@ and leaves nothing behind. Never point it at a Docker host that runs a real Cool
 - A sessionless route (`isSessionless` in its route config) is called by a program without a browser session, so it
   skips the login and the CSRF token and brings its own check. It lives under `/mcp` or `/.well-known`, the only paths
   an authenticating proxy has to let through; `tests/routes/operations.test.js` lists every one.
-- MCP is off until the Settings page turns it on, and a connected tool can do everything the panel can. The panel is
-  its own OAuth server, built on `oidc-provider` in `src/features/mcp/`: the administrator allows each tool on the
-  `/connect` pages, which stay behind the login or the proxy. A caller nobody allowed leaves nothing on the disk and
-  makes the panel fetch nothing: a client id carries its own signed description, and a connection is saved, its tokens
-  hashed, only when an allowed tool collects them. Public addresses come from the saved setting, never from a request.
+- MCP is off until the Settings page turns it on, and a connected tool can do everything the panel can. Coolify's own
+  tools stay out until a separate switch includes them; then a connected tool also gets what the saved API token
+  allows, past Coolify's IP allowlist, which sees only the panel. The panel is its own OAuth server, built on
+  `oidc-provider` in `src/features/mcp/`: the administrator allows each tool on the `/connect` pages, which stay behind
+  the login or the proxy. A caller nobody allowed leaves nothing on the disk and makes the panel fetch nothing: a client
+  id carries its own signed description, and a connection is saved, its tokens hashed, only when an allowed tool
+  collects them. Public addresses come from the saved setting, never from a request.
 - `oidc-provider` is pinned to an exact version, because its support for client metadata documents changes in minor
   releases and `src/features/mcp/token-storage.js` reuses its memory adapter. An upgrade is done when
   `tests/routes/mcp.test.js` and `tests/e2e/mcp.spec.js` pass.

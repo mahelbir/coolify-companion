@@ -178,22 +178,30 @@ async function resolveToken(token) {
   return value;
 }
 
-async function callDeploy(body, token) {
+export async function postToCoolify(
+  path,
+  body,
+  {token, accept = 'application/json', timeoutMs = REQUEST_TIMEOUT_MS} = {},
+) {
   const [baseUrl, bearer] = await Promise.all([
     resolveCoolifyUrl(),
     resolveToken(token),
   ]);
-  const response = await fetch(new URL('/api/v1/deploy', baseUrl), {
+  const response = await fetch(new URL(path, baseUrl), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${bearer}`,
       'Content-Type': 'application/json',
-      Accept: 'application/json',
+      Accept: accept,
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   return {status: response.status, text: await response.text()};
+}
+
+function callDeploy(body, token) {
+  return postToCoolify('/api/v1/deploy', body, {token});
 }
 
 export async function verifyToken(token) {

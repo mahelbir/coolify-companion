@@ -2,6 +2,7 @@ import {mcpOperations} from '../../features/mcp/operations.js';
 import {settingsOperations} from '../../features/settings/operations.js';
 import {
   postOperation,
+  readFormCheckbox,
   readOperation,
   sendEmpty,
 } from '../../lib/operation-routes.js';
@@ -47,6 +48,10 @@ export default async function settingsRoutes(fastify) {
 
   postOperation(fastify, '/mcp/disable', mcpOperations.disable, {
     respond: renderMcp,
+  });
+
+  postOperation(fastify, '/mcp/coolify', mcpOperations.coolifySave, {
+    toInput: ({isIncluded}) => ({isIncluded: readFormCheckbox(isIncluded)}),
   });
 
   postOperation(

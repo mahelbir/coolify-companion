@@ -5,6 +5,7 @@ import {expect, test} from '@playwright/test';
 import {PANEL_URL, PASSWORD} from './stack.js';
 
 const TOOL_NAME = 'E2E tool';
+const COOLIFY_TOOL_NAME = 'coolify_e2e_tool';
 
 test.describe.configure({mode: 'serial'});
 
@@ -138,9 +139,24 @@ test('connects a tool after a login and an approval, until it is disconnected', 
   const {access_token: accessToken} = await exchange.json();
   const tools = await listTools(request, accessToken);
   expect(tools.status()).toBe(200);
-  expect(await tools.text()).toContain('updates_check_start');
+  const ownTools = await tools.text();
+  expect(ownTools).toContain('updates_check_start');
+  expect(ownTools).not.toContain(COOLIFY_TOOL_NAME);
 
   await page.goto('/settings');
+  const coolifySwitch = page.getByLabel("Include Coolify's tools");
+  await expect(coolifySwitch).not.toBeChecked();
+  await coolifySwitch.check();
+  await expect(page.getByText("Coolify's tools are included.")).toBeVisible();
+  const allTools = await (await listTools(request, accessToken)).text();
+  expect(allTools).toContain('updates_check_start');
+  expect(allTools).toContain(COOLIFY_TOOL_NAME);
+  await page.reload();
+  await expect(coolifySwitch).toBeChecked();
+  await coolifySwitch.uncheck();
+  await expect(page.getByText("Coolify's tools are left out.")).toBeVisible();
+  expect(await (await listTools(request, accessToken)).text()).toBe(ownTools);
+
   const connection = page.locator('#mcp-connections li');
   await expect(connection).toContainText(TOOL_NAME);
   await connection.getByRole('button', {name: 'Disconnect'}).first().click();

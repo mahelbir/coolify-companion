@@ -41,13 +41,24 @@ The container runs privileged with the host root and the Docker socket mounted. 
 
 ## Connecting AI tools
 
-1. Open **Settings** at the address your tools will use and turn on **AI tools (MCP)**. It has to be an `https` address
-   or `localhost`.
+1. Open **Settings** at the address your tools will use and turn on **AI tools (MCP)**. The address has to start with
+   `https`, unless it is `localhost`.
 2. Pick your tool there and copy its setup text. It holds only the address, so you can commit it.
-3. Sign in from the tool. The browser opens the panel, and you allow the tool.
+3. Sign in from the tool. Your browser opens the panel, where you click **Allow**.
 
 Each tool on each computer gets its own access, which you end with **Disconnect** in **Settings**. Tools that call from
 the internet, such as Claude on the web, need a public `https` address on port 443.
+
+Your tools can also use Coolify through the same connection:
+
+1. In Coolify 4.1.0 or later, turn on the MCP server under **Settings > Advanced**.
+2. In the panel, save a Coolify API token with the permissions your tools need. With `deploy` alone they cannot read
+   anything, so add at least `read`.
+3. Check **Include Coolify's tools** in the panel.
+
+The panel forwards these calls to Coolify unchanged, and only for a tool you allowed. Coolify sees the panel's IP address
+on them. If you limit Allowed IPs in Coolify, add the range shown in **Settings** there; your own computer does not have
+to be on the list.
 
 Behind an authenticating proxy, such as Cloudflare Access or Authelia, let only `/mcp` and `/.well-known` through
 without its login. The panel checks every call to `/mcp` itself.

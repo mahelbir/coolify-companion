@@ -38,5 +38,6 @@ export const mcpSettingsSchema = z
   .object({
     isEnabled: z.boolean().default(false),
     address: z.string().default(''),
+    isCoolifyIncluded: z.boolean().default(false),
   })
   .prefault({});

@@ -2,6 +2,7 @@ import fp from 'fastify-plugin';
 import {StatusCodes} from 'http-status-codes';
 import {createAuthorization} from '../features/mcp/authorization.js';
 import {connections} from '../features/mcp/connections.js';
+import {openCoolifyUpstream} from '../features/mcp/coolify-upstream.js';
 import {operations} from '../features/operations.js';
 import {createToolHandler} from '../lib/operation-tools.js';
 import {toPublicError} from '../lib/public-error.js';
@@ -64,7 +65,11 @@ export default fp(
 
     fastify.decorate(
       'mcpTools',
-      createToolHandler(operations, {...SERVER_INFO, log: fastify.log}),
+      createToolHandler(operations, {
+        ...SERVER_INFO,
+        log: fastify.log,
+        openUpstream: openCoolifyUpstream,
+      }),
     );
 
     fastify.decorateRequest('mcpAuthorization', null);

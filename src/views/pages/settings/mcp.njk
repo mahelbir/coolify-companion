@@ -1,4 +1,4 @@
-{% from "components/ui.njk" import confirmButton, copyButton, field, segmented, statusBadge %}
+{% from "components/ui.njk" import checkbox, confirmButton, copyButton, field, segmented, statusBadge %}
 <div id="mcp" class="flex flex-col gap-6">
   <form class="flex flex-col gap-4" hx-post="/settings/mcp/enable" hx-target="#mcp" hx-swap="outerHTML"
     x-data="{ address: {{ mcp.address | dump }} || location.origin }">
@@ -22,6 +22,12 @@
   </form>
 
   {% if mcp.isEnabled %}
+  <div class="-mx-2.5 flex max-w-[29.25rem] flex-col">
+    {{ checkbox('mcp-coolify', 'isIncluded', mcp.isCoolifyIncluded, "Include Coolify's tools", false,
+      {'hx-post': '/settings/mcp/coolify', 'hx-sync': 'this:queue last', 'hx-swap': 'none'}) }}
+    <p class="px-2.5 text-[11px] text-neutral-500 dark:text-fg-faint">Turn on the MCP server in Coolify too. The API token needs at least read permission.</p>
+  </div>
+
   <section class="flex flex-col gap-3" x-data="{ guide: '{{ mcp.setupGuides[0].id }}' }">
     <h3 class="text-sm! font-medium!">Set up a tool</h3>
     <div class="{{ segmented.group }} max-w-full flex-wrap" role="tablist" aria-label="Tool"
