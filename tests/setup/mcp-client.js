@@ -175,7 +175,8 @@ export async function answerRequest(browser, requestUrl, isAllowed) {
   const answered = await browser.submit(started.headers.location, page, {
     isAllowed: String(isAllowed),
   });
-  const finished = await browser.open(answered.headers['hx-redirect']);
+  const [, nextUrl] = /data-next-url="([^"]+)"/.exec(answered.body);
+  const finished = await browser.open(nextUrl);
   return {page, answered, location: new URL(finished.headers.location)};
 }
 

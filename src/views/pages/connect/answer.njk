@@ -1,0 +1,4 @@
+<div class="auth-card-heading" x-data data-next-url="{{ nextUrl }}" x-init="location.href = $el.dataset.nextUrl">
+  <h1>{{ 'Access allowed' if isAllowed else 'Access refused' }}</h1>
+  <p>{{ 'Go back to your tool. ' if isAllowed }}You can close this page.</p>
+</div>

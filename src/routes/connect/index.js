@@ -1,6 +1,7 @@
 import {z} from 'zod';
 
 const PAGE = 'pages/connect/index.njk';
+const ANSWER_VIEW = 'pages/connect/answer.njk';
 
 const approvalBodySchema = z.object({isAllowed: z.stringbool()});
 
@@ -32,10 +33,12 @@ export default async function connectRoutes(fastify) {
     {schema: {body: approvalBodySchema}},
     async (request, reply) => {
       const {approve, deny} = request.mcpAuthorization;
-      const answer = request.body.isAllowed ? approve : deny;
-      return reply
-        .header('HX-Redirect', await answer(request.raw, reply.raw))
-        .send();
+      const {isAllowed} = request.body;
+      const answer = isAllowed ? approve : deny;
+      return reply.viewAsync(ANSWER_VIEW, {
+        isAllowed,
+        nextUrl: await answer(request.raw, reply.raw),
+      });
     },
   );
 }

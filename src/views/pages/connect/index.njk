@@ -4,13 +4,13 @@
 {% block body %}
 <main class="auth-shell application-settings-form">
   <div class="auth-shell-content">
-    <div class="auth-card">
+    <div id="connect-request" class="auth-card" aria-live="polite">
       <div class="auth-card-heading">
         <h1 class="break-words">Allow {{ clientName or 'a tool without a name' }}?</h1>
         <p>It asks for full access to Coolify Companion.</p>
       </div>
       <div class="auth-card-body">
-        <form class="flex flex-col gap-4" hx-post="" hx-swap="none">
+        <div class="flex flex-col gap-4">
           <dl class="grid grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2.5 text-[12px]">
             <dt class="text-neutral-500 dark:text-fg-dim">Named by</dt>
             <dd class="break-words">{{ clientHost or 'The tool itself' }}</dd>
@@ -20,11 +20,11 @@
           {% call callout('warning', 'Did you just start this from the tool?') %}
           If not, cancel. It could do everything you can do here.
           {% endcall %}
-          <div class="flex flex-col gap-2">
-            <button type="submit" name="isAllowed" value="true" class="button button-highlighted w-full justify-center">Allow</button>
-            <button type="submit" name="isAllowed" value="false" class="button w-full justify-center">Cancel</button>
+          <div class="flex flex-col gap-2" hx-target:inherited="#connect-request" hx-disable:inherited="#connect-request button">
+            <button type="button" hx-post="" hx-vals='{"isAllowed": true}' class="button button-highlighted w-full justify-center">Allow</button>
+            <button type="button" hx-post="" hx-vals='{"isAllowed": false}' class="button w-full justify-center">Cancel</button>
           </div>
-        </form>
+        </div>
       </div>
     </div>
   </div>

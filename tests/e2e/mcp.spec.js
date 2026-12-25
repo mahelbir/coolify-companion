@@ -152,6 +152,22 @@ test('connects a tool after a login and an approval, until it is disconnected', 
   expect((await listTools(request, accessToken)).status()).toBe(401);
 });
 
+for (const [answer, outcome] of [
+  ['Allow', 'Access allowed'],
+  ['Cancel', 'Access refused'],
+]) {
+  test(`says "${outcome}" when the tool is an app and the page stays open`, async ({
+    page,
+    request,
+  }) => {
+    const {url} = await startSignIn(request, 'companion-e2e://tool/callback');
+    await page.goto(url);
+    await page.getByRole('button', {name: answer}).click();
+    await expect(page.getByRole('heading', {name: outcome})).toBeVisible();
+    await expect(page.getByRole('button')).toHaveCount(0);
+  });
+}
+
 test('turns off again', async ({page, request}) => {
   await page.goto('/settings');
   await page.locator('#mcp').getByRole('button', {name: 'Turn off'}).click();

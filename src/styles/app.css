@@ -100,6 +100,7 @@
 @keyframes busy-hide-label {
   to {
     color: transparent;
+    -webkit-text-fill-color: transparent;
   }
 }
 
